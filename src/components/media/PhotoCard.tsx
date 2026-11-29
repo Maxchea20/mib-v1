@@ -6,6 +6,7 @@ import {
   getPropertyPhoto,
 } from "@/lib/storage";
 import { photoFileName, savePhoto } from "@/lib/savePhoto";
+import { PHOTOS_CHANGED_EVENT } from "@/lib/photoSlots";
 
 type Props = {
   propertyId: number;
@@ -34,6 +35,11 @@ export default function PhotoCard({
 
   useEffect(() => {
     loadPhoto();
+
+    // a photo moved here from the Imported photos list: show it without reloading the page
+    const refresh = () => loadPhoto();
+    window.addEventListener(PHOTOS_CHANGED_EVENT, refresh);
+    return () => window.removeEventListener(PHOTOS_CHANGED_EVENT, refresh);
   }, []);
 
   async function loadPhoto() {

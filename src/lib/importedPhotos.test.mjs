@@ -48,3 +48,13 @@ test("moving an imported photo into a slot copies its three files, and refuses a
   assert.equal(movePlan({ propertyId: 77, slot: "Kitchen", slots: slotsFor("Industrial"), from }), null); // not a slot of this listing
   assert.equal(movePlan({ propertyId: 77, slot: "Warehouse", slots: slotsFor("Industrial"), from: null }), null);
 });
+
+import { checkMoves } from "./photoSlots.ts";
+
+test("several photos can be moved in one go, each to its own slot", () => {
+  const slots = slotsFor("Industrial");
+  assert.deepEqual(checkMoves([{ id: 1, slot: "Warehouse" }, { id: 2, slot: "Office" }], slots), { ok: true });
+  assert.equal(checkMoves([], slots).ok, false);
+  assert.match(checkMoves([{ id: 1, slot: "Warehouse" }, { id: 2, slot: "Warehouse" }], slots).error, /Two photos are set to Warehouse/);
+  assert.match(checkMoves([{ id: 1, slot: "Kitchen" }], slots).error, /not a photo slot/);
+});
