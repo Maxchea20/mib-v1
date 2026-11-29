@@ -5,7 +5,7 @@ import { supabase } from "@/lib/supabase";
 import ThumbImg from "@/components/ThumbImg";
 import { filesFor, importedPhotos, type PhotoRow } from "@/lib/importedPhotos";
 import { photoFileName, savePhoto } from "@/lib/savePhoto";
-import { movePlan } from "@/lib/photoSlots";
+import { PHOTOS_CHANGED_EVENT, checkMoves, movePlan } from "@/lib/photoSlots";
 import { BUCKET } from "@/lib/photoSize";
 
 /*
@@ -19,6 +19,7 @@ const nowMs = () => Date.now();
 export default function ImportedPhotos({ propertyId, slots }: { propertyId: number; slots: string[] }) {
   const [rows, setRows] = useState<PhotoRow[]>([]);
   const [busy, setBusy] = useState<number | null>(null);
+  const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [choice, setChoice] = useState<Record<number, string>>({});
 
@@ -44,40 +45,64 @@ export default function ImportedPhotos({ propertyId, slots }: { propertyId: numb
     await load();
   }
 
-  /** Moves an imported photo into one of the listing's photo slots (the Media Manager above). */
-  async function moveToSlot(row: PhotoRow) {
-    const slot = choice[row.id];
-    if (!slot) return setError("Choose which photo slot to use it for.");
+  /** Copies one imported photo into a slot and removes the imported copy. Throws a plain message if it fails. */
+  async function moveOne(row: PhotoRow, slot: string, replacing: boolean) {
     const plan = movePlan({ propertyId, slot, slots, from: filesFor(row.image_url) });
-    if (!plan) return setError("That photo cannot be moved to this slot.");
-    setBusy(row.id);
+    if (!plan) throw new Error("that photo cannot be moved to this slot");
+    const store = supabase.storage.from(BUCKET);
+    // an old photo in the slot is cleared first, so the copy cannot clash with it
+    if (replacing) await store.remove(plan.copies.map((c) => c.to));
+    for (const c of plan.copies) {
+      const { error: copyError } = await store.copy(c.from, c.to);
+      // the mid-size and small copies are optional; the main picture must copy
+      if (copyError && c === plan.copies[0]) throw new Error(copyError.message);
+    }
+    const { data: pub } = store.getPublicUrl(plan.mainPath);
+    const { error: rowError } = await supabase
+      .from("property_photos")
+      .upsert({ property_id: propertyId, photo_type: slot, image_url: `${pub.publicUrl}?t=${nowMs()}`, file_name: plan.file }, { onConflict: "property_id,photo_type" });
+    if (rowError) throw new Error(rowError.message);
+    // the imported copy is no longer needed
+    await supabase.from("property_photos").delete().eq("id", row.id);
+    const old = filesFor(row.image_url);
+    if (old) await store.remove(old.paths);
+  }
+
+  /**
+   * Moves every photo that has a slot chosen (or only one photo), in one go. The page stays where it is:
+   * the slots above refresh themselves, so you can carry on choosing the next photos.
+   */
+  async function moveSelected(onlyId?: number) {
+    const chosen = rows.filter((r) => choice[r.id] && (onlyId === undefined || r.id === onlyId));
+    const check = checkMoves(chosen.map((r) => ({ id: r.id, slot: choice[r.id] })), slots);
+    if (!check.ok) return setError(check.error);
+    setBusy(onlyId ?? -1);
     setError("");
+    setNote("");
     try {
-      const { data: existing } = await supabase.from("property_photos").select("id").eq("property_id", propertyId).eq("photo_type", slot).maybeSingle();
-      if (existing && !window.confirm(`${slot} already has a photo. Replace it with ${row.photo_type}?`)) {
+      const { data: existing } = await supabase.from("property_photos").select("photo_type").eq("property_id", propertyId).in("photo_type", chosen.map((r) => choice[r.id]));
+      const taken = ((existing ?? []) as { photo_type: string }[]).map((x) => x.photo_type);
+      if (taken.length > 0 && !window.confirm(`${taken.join(", ")} already ${taken.length === 1 ? "has a photo" : "have photos"}. Replace ${taken.length === 1 ? "it" : "them"}?`)) {
         setBusy(null);
         return;
       }
-      const store = supabase.storage.from(BUCKET);
-      // an old photo in the slot is cleared first, so the copy cannot clash with it
-      if (existing) await store.remove(plan.copies.map((c) => c.to));
-      for (const c of plan.copies) {
-        const { error: copyError } = await store.copy(c.from, c.to);
-        // the mid-size and small copies are optional; the main picture must copy
-        if (copyError && c === plan.copies[0]) throw new Error(copyError.message);
+      let moved = 0;
+      let failure = "";
+      for (const r of chosen) {
+        try {
+          await moveOne(r, choice[r.id], taken.includes(choice[r.id]));
+          moved++;
+        } catch (e) {
+          failure = `Could not move ${r.photo_type}: ${e instanceof Error ? e.message : "unknown error"}`;
+          break;
+        }
       }
-      const { data: pub } = store.getPublicUrl(plan.mainPath);
-      const { error: rowError } = await supabase
-        .from("property_photos")
-        .upsert({ property_id: propertyId, photo_type: slot, image_url: `${pub.publicUrl}?t=${nowMs()}`, file_name: plan.file }, { onConflict: "property_id,photo_type" });
-      if (rowError) throw new Error(rowError.message);
-      // the imported copy is no longer needed
-      await supabase.from("property_photos").delete().eq("id", row.id);
-      const old = filesFor(row.image_url);
-      if (old) await store.remove(old.paths);
-      window.location.reload(); // the slots above load their photo once, so reload to show it
-    } catch (e) {
-      setError(e instanceof Error ? `Could not move the photo: ${e.message}` : "Could not move the photo.");
+      setChoice({});
+      await load();
+      window.dispatchEvent(new CustomEvent(PHOTOS_CHANGED_EVENT));
+      if (moved > 0) setNote(`Moved ${moved} photo${moved === 1 ? "" : "s"} to the slots above.`);
+      if (failure) setError(failure);
+    } finally {
       setBusy(null);
     }
   }
@@ -99,8 +124,20 @@ export default function ImportedPhotos({ propertyId, slots }: { propertyId: numb
   return (
     <div className="mt-8" data-testid="imported-photos">
       <h3 className="mb-1 text-xl font-semibold text-black">Imported photos</h3>
-      <p className="mb-4 text-sm text-gray-600">From a co-broke agent&apos;s Facebook post. They have no room names. Check each one, and delete any you should not use.</p>
+      <p className="mb-4 text-sm text-gray-600">From a co-broke agent&apos;s Facebook post. They have no room names. Choose a slot under each photo you want to keep, then press Move. You can choose several photos and move them all in one go. Delete any you should not use.</p>
       {error && <p role="alert" className="mb-3 text-sm font-semibold text-red-700">{error}</p>}
+      {note && !error && <p role="status" className="mb-3 text-sm font-semibold text-emerald-700">{note}</p>}
+      {rows.filter((r) => choice[r.id]).length > 0 && (
+        <button
+          type="button"
+          onClick={() => moveSelected()}
+          disabled={busy !== null}
+          className="mb-4 min-h-12 w-full rounded-lg bg-black px-4 text-base font-semibold text-white disabled:opacity-50 sm:w-auto"
+          data-testid="move-all"
+        >
+          {busy === -1 ? "Moving…" : `Move ${rows.filter((r) => choice[r.id]).length} selected photo${rows.filter((r) => choice[r.id]).length === 1 ? "" : "s"}`}
+        </button>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((r) => (
           <div key={r.id} className="rounded-lg border p-3">
@@ -119,7 +156,7 @@ export default function ImportedPhotos({ propertyId, slots }: { propertyId: numb
                   <option key={sl} value={sl}>{sl}</option>
                 ))}
               </select>
-              <button type="button" onClick={() => moveToSlot(r)} disabled={busy !== null || !choice[r.id]} className="min-h-11 rounded-lg bg-black px-3 text-sm font-semibold text-white disabled:opacity-40">Move</button>
+              <button type="button" onClick={() => moveSelected(r.id)} disabled={busy !== null || !choice[r.id]} className="min-h-11 rounded-lg bg-black px-3 text-sm font-semibold text-white disabled:opacity-40">Move</button>
             </div>
             <div className="mt-2 flex gap-2">
               <button type="button" onClick={() => save(r)} disabled={busy !== null} className="min-h-11 flex-1 rounded-lg border border-gray-300 text-sm font-semibold text-black disabled:opacity-50">Save to phone</button>
