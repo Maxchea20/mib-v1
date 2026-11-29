@@ -26,3 +26,25 @@ test("deleting a photo removes its main, mid-size and small files", () => {
   assert.deepEqual(filesFor(U(2)), { bucket: "property-images", paths: ["77/Photo_2.jpg", "77/medium/Photo_2.jpg", "77/thumb/Photo_2.jpg"] });
   assert.equal(filesFor("https://elsewhere.com/x.jpg"), null);
 });
+
+import { slotsFor, slotPaths, movePlan } from "./photoSlots.ts";
+
+test("slots follow the listing's category", () => {
+  assert.equal(slotsFor("Industrial")[0], "Factory Front");
+  assert.ok(slotsFor("Commercial").includes("Shop Front"));
+  assert.deepEqual(slotsFor("Other"), []);
+  assert.deepEqual(slotPaths(77, "Main Gate"), { file: "Main_Gate.jpg", main: "77/Main_Gate.jpg", medium: "77/medium/Main_Gate.jpg", thumb: "77/thumb/Main_Gate.jpg" });
+});
+
+test("moving an imported photo into a slot copies its three files, and refuses anything else", () => {
+  const from = filesFor("https://a.supabase.co/storage/v1/object/public/property-images/77/Photo_3.jpg?t=1");
+  const plan = movePlan({ propertyId: 77, slot: "Warehouse", slots: slotsFor("Industrial"), from });
+  assert.deepEqual(plan.copies, [
+    { from: "77/Photo_3.jpg", to: "77/Warehouse.jpg" },
+    { from: "77/medium/Photo_3.jpg", to: "77/medium/Warehouse.jpg" },
+    { from: "77/thumb/Photo_3.jpg", to: "77/thumb/Warehouse.jpg" },
+  ]);
+  assert.equal(plan.file, "Warehouse.jpg");
+  assert.equal(movePlan({ propertyId: 77, slot: "Kitchen", slots: slotsFor("Industrial"), from }), null); // not a slot of this listing
+  assert.equal(movePlan({ propertyId: 77, slot: "Warehouse", slots: slotsFor("Industrial"), from: null }), null);
+});
