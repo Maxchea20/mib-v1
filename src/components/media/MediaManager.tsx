@@ -2,54 +2,11 @@
 
 import PhotoCard from "./PhotoCard";
 import ImportedPhotos from "./ImportedPhotos";
+import { slotsFor } from "@/lib/photoSlots";
 
 type Props = {
   propertyId: number;
   category: string;
-};
-
-const templates = {
-  Residential: [
-    "Front House",
-    "Living Room",
-    "Kitchen",
-    "Master Bedroom",
-    "Bedroom 2",
-    "Bedroom 3",
-    "Bathroom",
-    "Car Porch",
-    "Backyard",
-  ],
-
-  Commercial: [
-    "Shop Front",
-    "Interior",
-    "Office Area",
-    "Toilet",
-    "Parking",
-    "Road Frontage",
-  ],
-
-  Industrial: [
-    "Factory Front",
-    "Main Gate",
-    "Office",
-    "Warehouse",
-    "Production Area",
-    "Loading Bay",
-    "Electrical Room",
-    "Compound",
-    "Road Access",
-  ],
-
-  Land: [
-    "Front View",
-    "Road Frontage",
-    "Left Boundary",
-    "Right Boundary",
-    "Surrounding Area",
-    "Drone View",
-  ],
 };
 
 export default function MediaManager({
@@ -57,10 +14,7 @@ export default function MediaManager({
   category,
 }: Props) {
 
-  const photos =
-    templates[
-      category as keyof typeof templates
-    ] ?? [];
+  const photos = slotsFor(category);
 
   return (
     <div className="bg-white border rounded-lg shadow p-6 mt-8">
@@ -83,7 +37,7 @@ export default function MediaManager({
 
       </div>
 
-      <ImportedPhotos propertyId={propertyId} />
+      <ImportedPhotos propertyId={propertyId} slots={photos} />
 
     </div>
   );
