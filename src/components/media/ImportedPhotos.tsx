@@ -31,6 +31,9 @@ export default function ImportedPhotos({ propertyId, slots }: { propertyId: numb
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
+    // a photo was changed elsewhere on the page (for example a watermark removed): show the new picture
+    window.addEventListener(PHOTOS_CHANGED_EVENT, load);
+    return () => window.removeEventListener(PHOTOS_CHANGED_EVENT, load);
   }, [load]);
 
   async function remove(row: PhotoRow) {

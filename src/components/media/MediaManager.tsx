@@ -2,6 +2,7 @@
 
 import PhotoCard from "./PhotoCard";
 import ImportedPhotos from "./ImportedPhotos";
+import WatermarkRemover from "./WatermarkRemover";
 import { slotsFor } from "@/lib/photoSlots";
 
 type Props = {
@@ -19,9 +20,13 @@ export default function MediaManager({
   return (
     <div className="bg-white border rounded-lg shadow p-6 mt-8">
 
-      <h2 className="text-2xl font-semibold text-black mb-6">
-        Property Media Manager
-      </h2>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <h2 className="text-2xl font-semibold text-black">
+          Property Media Manager
+        </h2>
+      </div>
+
+      <WatermarkRemover propertyId={propertyId} />
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
 
