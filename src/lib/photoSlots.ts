@@ -10,11 +10,26 @@
 
 import { BUCKET, jpgName } from "./photoSize";
 
+export const MAX_SLOTS = 20;
+
 export const PHOTO_SLOTS: Record<string, string[]> = {
-  Residential: ["Front House", "Living Room", "Kitchen", "Master Bedroom", "Bedroom 2", "Bedroom 3", "Bathroom", "Car Porch", "Backyard"],
-  Commercial: ["Shop Front", "Interior", "Office Area", "Toilet", "Parking", "Road Frontage"],
-  Industrial: ["Factory Front", "Main Gate", "Office", "Warehouse", "Production Area", "Loading Bay", "Electrical Room", "Compound", "Road Access"],
-  Land: ["Front View", "Road Frontage", "Left Boundary", "Right Boundary", "Surrounding Area", "Drone View"],
+  Residential: [
+    "Front House", "Living Room", "Kitchen", "Master Bedroom", "Bedroom 2", "Bedroom 3", "Bathroom", "Car Porch", "Backyard",
+    "Dining Area", "Bedroom 4", "Bathroom 2", "Bathroom 3", "Family Hall", "Study Room", "Balcony", "Staircase", "Garden", "Roof Top", "Street View",
+  ],
+  Commercial: [
+    "Shop Front", "Interior", "Office Area", "Toilet", "Parking", "Road Frontage",
+    "Ground Floor", "First Floor", "Second Floor", "Third Floor", "Mezzanine", "Pantry", "Storage", "Staircase", "Lift", "Rear Access", "Signage", "Surrounding Area",
+    "Meeting Room", "Reception",
+  ],
+  Industrial: [
+    "Factory Front", "Main Gate", "Office", "Warehouse", "Production Area", "Loading Bay", "Electrical Room", "Compound", "Road Access",
+    "Office 2", "Warehouse 2", "Production Area 2", "Mezzanine", "Loading Bay 2", "Toilet", "Pantry", "Parking Area", "Boundary Wall", "Surrounding Area", "Signboard",
+  ],
+  Land: [
+    "Front View", "Road Frontage", "Left Boundary", "Right Boundary", "Surrounding Area", "Drone View",
+    "Entrance", "Access Road", "Front Boundary", "Rear Boundary", "Terrain", "Drainage", "Utilities", "Neighbouring Land", "Drone View 2", "Road Sign", "Surrounding Area 2", "Land Corner", "Land Centre", "Nearby Landmark",
+  ],
 };
 
 export const slotsFor = (category: string | null | undefined): string[] => PHOTO_SLOTS[category ?? ""] ?? [];
