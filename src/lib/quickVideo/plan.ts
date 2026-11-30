@@ -136,40 +136,22 @@ const frames = (seconds: number) => Math.round(seconds * FPS);
 
 export type TimelineOptions = { length: Length; facts: boolean; /** Add the financing card after the facts card (shown slowly, it has more to read). */ loan?: boolean; /** Open with a short, big "hook" line instead of the title card. */ hook?: boolean };
 
-/**
- * The server has one slow core and 60 seconds: encoding takes about one second per second of video, and the
- * request must also download, draw and upload. So a video is never longer than this; longer plans are
- * squeezed (every scene a little shorter) instead of failing with "took too long".
- */
-export const MAX_VIDEO_SECONDS = 24;
-const SQUEEZE = [1, 0.85, 0.72, 0.62];
-
-function planTimeline(n: number, labels: string[], o: TimelineOptions, k: number): Omit<Scene, "index">[] {
-  const per = Math.max(1.6, Math.round(secondsPerPhoto(n, o.length) * k * 10) / 10);
+export function buildTimeline(photoCount: number, labels: string[], o: TimelineOptions): Scene[] {
+  const n = Math.max(1, Math.min(MAX_PHOTOS, Math.floor(photoCount)));
+  const per = secondsPerPhoto(n, o.length);
   const short = o.length === "short";
-  const cut = (s: number) => frames(Math.max(1.6, s * k));
   const scenes: Omit<Scene, "index">[] = [];
 
-  if (o.hook) scenes.push({ kind: "hook", photo: 0, frames: cut(short ? 2.0 : 2.6), seconds: 0, label: "", motion: motionFor(0) });
+  if (o.hook) scenes.push({ kind: "hook", photo: 0, frames: frames(short ? 2.0 : 2.6), seconds: 0, label: "", motion: motionFor(0) });
   else scenes.push({ kind: "opening", photo: 0, frames: frames(per + 0.4), seconds: 0, label: "", motion: motionFor(0) });
-  if (o.facts) scenes.push({ kind: "facts", photo: null, frames: cut(short ? 2.8 : 3.4), seconds: 0, label: "", motion: null });
-  if (o.loan) scenes.push({ kind: "loan", photo: null, frames: frames(short ? 4.4 : 5.4), seconds: 0, label: "", motion: null }); // never squeezed: it has the most to read
+  if (o.facts) scenes.push({ kind: "facts", photo: null, frames: frames(short ? 2.8 : 3.4), seconds: 0, label: "", motion: null });
+  if (o.loan) scenes.push({ kind: "loan", photo: null, frames: frames(short ? 4.4 : 5.4), seconds: 0, label: "", motion: null });
   for (let i = 1; i < n; i++) {
     scenes.push({ kind: "photo", photo: i, frames: frames(per), seconds: 0, label: cleanLabel(labels[i]), motion: motionFor(i) });
   }
-  scenes.push({ kind: "end", photo: null, frames: cut(short ? 2.4 : 3.0), seconds: 0, label: "", motion: null });
-  return scenes;
-}
+  scenes.push({ kind: "end", photo: null, frames: frames(short ? 2.4 : 3.0), seconds: 0, label: "", motion: null });
 
-export function buildTimeline(photoCount: number, labels: string[], o: TimelineOptions): Scene[] {
-  const n = Math.max(1, Math.min(MAX_PHOTOS, Math.floor(photoCount)));
-  let scenes = planTimeline(n, labels, o, 1);
-  const withIndex = (list: Omit<Scene, "index">[]) => list.map((s, index) => ({ ...s, index, seconds: s.frames / FPS }));
-  for (const k of SQUEEZE) {
-    scenes = planTimeline(n, labels, o, k);
-    if (totalSeconds(withIndex(scenes)) <= MAX_VIDEO_SECONDS) break;
-  }
-  return withIndex(scenes);
+  return scenes.map((s, index) => ({ ...s, index, seconds: s.frames / FPS }));
 }
 
 export function totalFrames(scenes: Scene[]): number {
