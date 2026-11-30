@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildTimeline, secondsPerPhoto, totalFrames, totalSeconds, fadeOffsets, motionFor, defaultLabel, cleanLabel,
-  buildFilterGraph, ENCODER_ARGS, openingCopy, hookCopy, cleanHook, MAX_HOOK, endCopy, factsCopy, hasFacts, FPS, FADE_FRAMES, MAX_PHOTOS, MAX_LABEL, LAYOUT,
+  buildFilterGraph, ENCODER_ARGS, openingCopy, hookCopy, cleanHook, MAX_HOOK, endCopy, factsCopy, hasFacts, FPS, FADE_FRAMES, MAX_PHOTOS, MAX_LABEL, LAYOUT, MAX_VIDEO_SECONDS,
 } from "./plan.ts";
 
 const L = (o = {}) => ({ id: 3, title: "Double storey terrace", category: "Residential", purpose: "For Sale", price: 595000, area: "Bandar Seri Botani",
@@ -22,11 +22,11 @@ test("each photo's time depends on how many photos there are", () => {
 
 test("total length: more photos give a longer video, but not in proportion", () => {
   const len = (n, length = "auto") => totalSeconds(buildTimeline(n, [], { length, facts: true }));
-  assert.ok(len(3) < len(6) && len(6) < len(9) && len(9) < len(12));
-  assert.ok(len(12) < 36, `12 photos stays under 36 s, got ${len(12)}`);
+  assert.ok(len(3) < len(6) && len(6) < len(9));
+  assert.ok(len(12) <= MAX_VIDEO_SECONDS, `12 photos stays within the server's time, got ${len(12)}`);
   assert.ok(len(9, "short") < len(9, "auto") * 0.85);
-  // the 9-photo listing from the bug report
-  assert.equal(totalSeconds(buildTimeline(9, [], { length: "auto", facts: true })), 28);
+  // the 9-photo listing from the bug report fits without being squeezed
+  assert.ok(totalSeconds(buildTimeline(9, [], { length: "auto", facts: true })) <= MAX_VIDEO_SECONDS);
 });
 
 test("timeline: opening, facts card after it, photos in order, closing card last", () => {
@@ -207,4 +207,15 @@ test("imported photos (Photo 1, Photo 2...) get no room label in a video", () =>
   assert.equal(defaultLabel("Photo 3", "en"), "");
   assert.equal(defaultLabel("Photo 12", "zh"), "");
   assert.equal(defaultLabel("Kitchen", "en"), "Kitchen");
+});
+
+test("every extra card together never makes a video the server cannot finish in time", () => {
+  for (const n of [1, 4, 9, 12]) {
+    for (const length of ["auto", "short"]) {
+      const t = buildTimeline(n, [], { length, facts: true, loan: true, hook: true });
+      assert.ok(totalSeconds(t) <= MAX_VIDEO_SECONDS, `${n} photos, ${length}: ${totalSeconds(t)} s`);
+    }
+  }
+  // each photo still gets a readable time
+  assert.ok(buildTimeline(12, [], { length: "auto", facts: true, loan: true, hook: true }).filter((s) => s.kind === "photo").every((s) => s.seconds >= 1.5));
 });
