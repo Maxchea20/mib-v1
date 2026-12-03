@@ -78,7 +78,7 @@ export default function GenerateInternalSheetButton({
     >
       {loading
         ? "Preparing PDF..."
-        : "📋 Info Sheet"}
+        : "📋 Internal Sheet (private)"}
     </button>
   );
 }

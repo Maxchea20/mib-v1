@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 import GenerateBrochureButton from "@/components/pdf/GenerateBrochureButton";
+import ClientInfoSheetButton from "@/components/pdf/ClientInfoSheetButton";
 import GenerateInternalSheetButton from "@/components/pdf/GenerateInternalSheetButton";
 import AIGeneratePropertyPosterButton from "@/components/ai/AIGeneratePropertyPosterButton";
 
@@ -46,6 +47,9 @@ export default function ListingActionsMenu({ listing }: Props) {
           </div>
           <div className="m-0 p-0">
             <GenerateBrochureButton listing={listing} />
+          </div>
+          <div className="m-0 p-0">
+            <ClientInfoSheetButton listing={listing} />
           </div>
           <div className="m-0 p-0">
             <GenerateInternalSheetButton listing={listing} />
