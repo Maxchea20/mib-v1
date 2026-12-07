@@ -62,6 +62,16 @@ export default function Sidebar({ userInitial = "M" }: { userInitial?: string })
           Worker queue
         </Link>
         <Link
+          href="/marketing/old-posts"
+          className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
+            pathname?.startsWith("/marketing/old-posts")
+              ? "bg-[#f3eee6] text-[#1c1917]"
+              : "text-[#d6d3d1] hover:bg-white/5"
+          }`}
+        >
+          Old Facebook posts
+        </Link>
+        <Link
           href="/profile"
           className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
             pathname?.startsWith("/profile")
