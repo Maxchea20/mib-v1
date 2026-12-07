@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import ffmpegPath from "ffmpeg-static";
 import sharp, { type Sharp } from "sharp";
 import { renderSheet, type Slice } from "./overlays";
 import {
-  ENCODER_ARGS, HEIGHT, LAYOUT, WIDTH,
+  ENCODER_ARGS, ENCODER_ARGS_WITH_AUDIO, HEIGHT, LAYOUT, WIDTH, musicFilter,
   buildFilterGraph, buildTimeline, cleanHook, endCopy, hookCopy, factsCopy, hasFacts, openingCopy, totalSeconds,
-  type HookStyle, type Length, type SceneInput, type VideoLang,
+  type HookStyle, type Length, type SceneInput, type VideoLang, type VideoStyle,
 } from "./plan";
 import type { ShareListing } from "../shareKit";
 import { loanCopy, loanEstimate, rm as ringgit } from "../../site/loanEstimate";
@@ -38,6 +38,10 @@ export type RenderInput = {
   hook?: HookStyle;
   /** Hook words as edited by the user; empty means the automatic line. */
   hookText?: string;
+  /** "premium" = mixed transitions, colour grade, animated words. Default is the everyday look. */
+  style?: VideoStyle;
+  /** Soundtrack for a premium video (an audio file's bytes). Ignored for the standard style. */
+  music?: Buffer;
   /** Give up (and say so) when FFmpeg runs past this many milliseconds. */
   ffmpegBudgetMs?: number;
 };
@@ -238,10 +242,21 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
     lap("pictures");
 
     const out = path.join(dir, "video.mp4");
-    const graph = buildFilterGraph(scenes, inputs);
+    const style: VideoStyle = input.style === "premium" ? "premium" : "standard";
+    let graph = buildFilterGraph(scenes, inputs, style);
+    const audioArgs: string[] = [];
+    let encoder: readonly string[] = ENCODER_ARGS;
+    if (style === "premium" && input.music && input.music.length > 0) {
+      const musicFile = path.join(dir, "music.audio");
+      await writeFile(musicFile, input.music);
+      const musicInput = files.length;
+      graph += ";" + musicFilter(musicInput, totalSeconds(scenes));
+      audioArgs.push("-i", musicFile);
+      encoder = ENCODER_ARGS_WITH_AUDIO;
+    }
     const budget = input.ffmpegBudgetMs ?? 40_000;
     await runFfmpeg(
-      [...files.flatMap((f) => ["-i", f]), "-filter_complex", graph, "-map", "[v]", ...ENCODER_ARGS, out],
+      [...files.flatMap((f) => ["-i", f]), ...audioArgs, "-filter_complex", graph, "-map", "[v]", ...(audioArgs.length ? ["-map", "[a]"] : []), ...encoder, out],
       budget - (Date.now() - t0)
     );
     lap("encode");

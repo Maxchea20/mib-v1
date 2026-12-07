@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildTimeline, secondsPerPhoto, totalFrames, totalSeconds, fadeOffsets, motionFor, defaultLabel, cleanLabel,
-  buildFilterGraph, ENCODER_ARGS, openingCopy, hookCopy, cleanHook, MAX_HOOK, endCopy, factsCopy, hasFacts, FPS, FADE_FRAMES, MAX_PHOTOS, MAX_LABEL, LAYOUT,
+  buildFilterGraph, ENCODER_ARGS, ENCODER_ARGS_WITH_AUDIO, transitionFor, PREMIUM_TRANSITIONS, PREMIUM_GRADE, musicFilter, openingCopy, hookCopy, cleanHook, MAX_HOOK, endCopy, factsCopy, hasFacts, FPS, FADE_FRAMES, MAX_PHOTOS, MAX_LABEL, LAYOUT,
 } from "./plan.ts";
 
 const L = (o = {}) => ({ id: 3, title: "Double storey terrace", category: "Residential", purpose: "For Sale", price: 595000, area: "Bandar Seri Botani",
@@ -207,4 +207,53 @@ test("imported photos (Photo 1, Photo 2...) get no room label in a video", () =>
   assert.equal(defaultLabel("Photo 3", "en"), "");
   assert.equal(defaultLabel("Photo 12", "zh"), "");
   assert.equal(defaultLabel("Kitchen", "en"), "Kitchen");
+});
+
+/* ------------------------------------------------------------ premium style */
+
+const graphFor = (style) => {
+  const t = buildTimeline(5, [], { length: "auto", facts: true });
+  const inputs = []; let n = 0;
+  for (const s of t) { const bg = n++; const fg = s.motion ? n++ : null; const top = fg !== null ? n++ : null; const bottom = fg !== null ? n++ : null; inputs.push({ bg, fg, baseW: 1500, top, bottom }); }
+  return { t, g: buildFilterGraph(t, inputs, style) };
+};
+
+test("standard style is unchanged: plain fades, no grade", () => {
+  const { t, g } = graphFor("standard");
+  assert.equal((g.match(/transition=fade:/g) || []).length, t.length - 1);
+  assert.ok(!g.includes("vignette") && !g.includes("[vg]"));
+  assert.equal(g, graphFor(undefined).g);
+});
+
+test("premium transitions: soft fade first, fade through black into the end card, clean ones between", () => {
+  const joins = 8;
+  assert.equal(transitionFor(0, joins, "premium"), "fade");
+  assert.equal(transitionFor(joins - 1, joins, "premium"), "fadeblack");
+  for (let i = 1; i < joins - 1; i++) assert.ok(PREMIUM_TRANSITIONS.includes(transitionFor(i, joins, "premium")));
+  for (let i = 0; i < joins; i++) assert.equal(transitionFor(i, joins, "standard"), "fade");
+  // nothing flashy in the set
+  for (const bad of ["pixelize", "radial", "hblur", "squeezev", "circleopen"]) assert.ok(!PREMIUM_TRANSITIONS.includes(bad));
+});
+
+test("premium graph: one transition per join, the grade comes last, words fade and glide in", () => {
+  const { t, g } = graphFor("premium");
+  assert.equal((g.match(/xfade=/g) || []).length, t.length - 1);
+  assert.ok(g.endsWith(`[vg]${PREMIUM_GRADE}[v]`));
+  assert.ok(g.includes("transition=fadeblack"));
+  assert.ok(g.includes("fade=t=in:st=0.3:d=0.5:alpha=1"));
+  assert.ok(g.includes("pow(max(0,1-(t-0.3)/0.5),2)"));
+});
+
+test("a single scene still works in premium", () => {
+  const t = buildTimeline(1, [], { length: "auto", facts: false }).slice(0, 1);
+  const g = buildFilterGraph(t, [{ bg: 0, fg: null, baseW: 0 }], "premium");
+  assert.ok(g.includes("[s0]null[vg]") && g.endsWith("[v]"));
+});
+
+test("music: trimmed to the video, faded in and out; the encoder keeps sound only when asked", () => {
+  const f = musicFilter(7, 18.8);
+  assert.ok(f.startsWith("[7:a]atrim=0:18.8") && f.endsWith("[a]"));
+  assert.ok(f.includes("afade=t=in") && f.includes("afade=t=out:st=16.3:d=2.5"));
+  assert.ok(ENCODER_ARGS.includes("-an") && !ENCODER_ARGS_WITH_AUDIO.includes("-an") && ENCODER_ARGS_WITH_AUDIO.includes("aac"));
+  assert.ok(musicFilter(0, 1.2).includes("afade=t=out:st=0.8:d=0.4"));
 });

@@ -174,6 +174,29 @@ export function fadeOffsets(scenes: Scene[]): number[] {
   return out;
 }
 
+/* ------------------------------------------------------------ premium style */
+
+/** "standard" is the everyday quick video. "premium" adds mixed transitions, a colour grade, animated words and music. */
+export type VideoStyle = "standard" | "premium";
+
+/** Clean, calm transitions only: no spinning, pixelating or glitch effects. */
+export const PREMIUM_TRANSITIONS = ["slideleft", "dissolve", "wiperight", "smoothleft", "slideright", "wipeleft"] as const;
+
+/**
+ * The transition INTO scene `i + 1` (i = 0 is the first join). Standard is always a fade.
+ * Premium: a soft fade out of the opening, a fade through black into the closing card,
+ * and a rotating set of clean slides and wipes in between.
+ */
+export function transitionFor(i: number, joins: number, style: VideoStyle): string {
+  if (style !== "premium") return "fade";
+  if (i === 0) return "fade";
+  if (i === joins - 1) return "fadeblack";
+  return PREMIUM_TRANSITIONS[(i - 1) % PREMIUM_TRANSITIONS.length];
+}
+
+/** Gentle grade for the whole premium video: a little contrast, a warm tint and a soft darkening at the edges. */
+export const PREMIUM_GRADE = "eq=brightness=0.02:gamma=1.04:contrast=1.05:saturation=1.1,colorbalance=rs=0.02:rm=0.02:bs=-0.03:bm=-0.02,vignette=angle=PI/8";
+
 /* ------------------------------------------------------------ ffmpeg graph */
 
 export type SceneInput = {
@@ -194,7 +217,7 @@ const num = (n: number) => String(Math.round(n * 1000) / 1000);
  * One FFmpeg graph for the whole video. Each picture is decoded and converted ONCE, then
  * repeated for the length of its scene (the slow part used to be decoding it again for every frame).
  */
-export function buildFilterGraph(scenes: Scene[], inputs: SceneInput[]): string {
+export function buildFilterGraph(scenes: Scene[], inputs: SceneInput[], style: VideoStyle = "standard"): string {
   const f: string[] = [];
   const tb = `settb=1/${FPS}`;
   const rep = (frames: number) => `loop=loop=${frames - 1}:size=1,setpts=N/(${FPS}*TB),${tb}`;
@@ -229,8 +252,14 @@ export function buildFilterGraph(scenes: Scene[], inputs: SceneInput[]): string 
         last = `[n${i}]`;
       }
       if (inp.bottom != null) {
-        f.push(`[${inp.bottom}:v]format=yuva420p,${rep(s.frames)}[u${i}]`);
-        f.push(`${last}[u${i}]overlay=0:${LAYOUT.bandTop}:format=yuv420[o${i}]`);
+        if (style === "premium") {
+          // the words fade in and glide up a little as the scene starts
+          f.push(`[${inp.bottom}:v]format=yuva420p,${rep(s.frames)},fade=t=in:st=0.3:d=0.5:alpha=1[u${i}]`);
+          f.push(`${last}[u${i}]overlay=x=0:y='${LAYOUT.bandTop}+36*pow(max(0,1-(t-0.3)/0.5),2)':eval=frame:format=yuv420[o${i}]`);
+        } else {
+          f.push(`[${inp.bottom}:v]format=yuva420p,${rep(s.frames)}[u${i}]`);
+          f.push(`${last}[u${i}]overlay=0:${LAYOUT.bandTop}:format=yuv420[o${i}]`);
+        }
         last = `[o${i}]`;
       }
       f.push(`${last}fps=${FPS},${tb}[s${i}]`);
@@ -241,12 +270,14 @@ export function buildFilterGraph(scenes: Scene[], inputs: SceneInput[]): string 
 
   const offsets = fadeOffsets(scenes);
   let prev = "[s0]";
+  const lastOut = style === "premium" ? "[vg]" : "[v]";
   offsets.forEach((off, i) => {
-    const out = i === offsets.length - 1 ? "[v]" : `[x${i}]`;
-    f.push(`${prev}[s${i + 1}]xfade=transition=fade:duration=${num(FADE_FRAMES / FPS)}:offset=${num(off)}${out}`);
+    const out = i === offsets.length - 1 ? lastOut : `[x${i}]`;
+    f.push(`${prev}[s${i + 1}]xfade=transition=${transitionFor(i, offsets.length, style)}:duration=${num(FADE_FRAMES / FPS)}:offset=${num(off)}${out}`);
     prev = out;
   });
-  if (offsets.length === 0) f.push("[s0]null[v]");
+  if (offsets.length === 0) f.push(`[s0]null${lastOut}`);
+  if (style === "premium") f.push(`[vg]${PREMIUM_GRADE}[v]`);
   return f.join(";");
 }
 
@@ -262,6 +293,16 @@ export const ENCODER_ARGS = [
   "-an",
   "-movflags", "+faststart",
 ] as const;
+
+/** Same video settings with an AAC soundtrack instead of "no audio" (premium, when there is music). */
+export const ENCODER_ARGS_WITH_AUDIO: string[] = [...ENCODER_ARGS.filter((a) => a !== "-an"), "-c:a", "aac", "-b:a", "128k"];
+
+/** Filter that trims the music to the video length with a gentle fade in and a longer fade out. */
+export function musicFilter(inputIndex: number, seconds: number): string {
+  const d = Math.max(1, seconds);
+  const out = Math.min(2.5, d / 3);
+  return `[${inputIndex}:a]atrim=0:${num(d)},asetpts=N/SR/TB,afade=t=in:st=0:d=1.5,afade=t=out:st=${num(d - out)}:d=${num(out)},volume=0.85[a]`;
+}
 
 /* --------------------------------------------------------------------- hook */
 
