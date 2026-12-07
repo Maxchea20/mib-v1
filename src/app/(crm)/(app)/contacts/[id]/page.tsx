@@ -3,11 +3,9 @@ export const dynamic = "force-dynamic";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import OwnerPropertiesSection from "@/components/buyers/OwnerPropertiesSection";
-
-import {
-  calculateMatchScore,
-} from "@/lib/matching";
+import ContactListingLinks from "@/components/buyers/ContactListingLinks";
+import { thumbUrlFor } from "@/lib/photoSize";
+import { countByRole, mergeLinks, toOption } from "@/lib/contactLinks";
 
 type Props = {
   params: Promise<{
@@ -52,66 +50,54 @@ export default async function BuyerProfilePage({
 
   }
 
+  // Every listing, for the "Link a listing" dropdown (cover photo + title)
   const { data: properties } =
     await supabase
-
       .from("properties")
+      .select("id, title, area, city, category, price, status, owner_id, property_photos ( photo_type, image_url )")
+      .order("created_at", { ascending: false });
 
-      .select("*");
+  // Buyer links are made by hand. Owner links are properties.owner_id (one owner per listing).
+  const { data: buyerRows, error: buyerLinksError } =
+    await supabase
+      .from("listing_buyers")
+      .select("property_id, created_at")
+      .eq("contact_id", buyer.id);
 
-  const { data: ownerProperties } =
-  await supabase
-    .from("properties")
-    .select("*")
-    .eq("owner_id", buyer.id);
+  // Until 13_listing_buyers.sql has been run the table does not exist: the page still opens
+  const buyerTableReady = !buyerLinksError;
+
+  const ownerProperties = (properties ?? []).filter(
+    (p) => p.owner_id !== null && Number(p.owner_id) === Number(buyer.id)
+  );
+
+  // Names of other owners, so the dropdown can say who already owns a listing
+  const otherOwnerIds = [
+    ...new Set(
+      (properties ?? [])
+        .map((p) => (p.owner_id === null ? null : Number(p.owner_id)))
+        .filter((n): n is number => n !== null && n !== Number(buyer.id))
+    ),
+  ];
+  const { data: ownerContacts } = otherOwnerIds.length
+    ? await supabase.from("buyers").select("id, name").in("id", otherOwnerIds)
+    : { data: [] as { id: number; name: string }[] };
+  const ownerNames = new Map<number, string>(
+    (ownerContacts ?? []).map((c) => [Number(c.id), String(c.name)])
+  );
+
+  const listingOptions = (properties ?? []).map((p) =>
+    toOption(p, ownerNames, thumbUrlFor)
+  );
+  const links = mergeLinks(ownerProperties, buyerRows);
+  const counts = countByRole(links);
 
     const isBuyer =
   buyer.is_buyer;
 
-const isOwner =
-  buyer.is_owner;
 
 const isTenant =
   buyer.is_tenant;
-
-    const matches =
-    (properties ?? [])
-
-      .map((listing) => {
-
-        const result =
-          calculateMatchScore(
-            buyer,
-            listing
-          );
-
-        return {
-
-          listing,
-
-          ...result,
-
-        };
-
-      })
-
-      .filter(
-        (match) =>
-          match.score >= 60
-      )
-
-      .sort(
-        (a, b) =>
-          b.score - a.score
-      );
-
-  const matchedCount =
-    matches.length;
-
-  const bestMatch =
-    matches.length > 0
-      ? matches[0]
-      : null;
 
   const MAX_TITLE_LENGTH = 15;
 
@@ -169,80 +155,54 @@ const isTenant =
 
             <h2 className="text-xl font-bold text-black mb-6">
 
-              🏡 Matching Listings
+              🔗 Linked Listings
 
             </h2>
 
-            <div className="space-y-5">
+            <div className="flex gap-8">
 
               <div>
-
-                <p className="text-sm text-gray-500">
-
-                  Listings Matched
-
-                </p>
-
-                <p className="text-3xl font-bold text-green-600">
-
-                  {matchedCount}
-
-                </p>
-
+                <p className="text-sm text-gray-500">Linked</p>
+                <p className="text-3xl font-bold text-black">{counts.total}</p>
               </div>
 
               <div>
-
-                <p className="text-sm text-gray-500">
-
-                  Best Match
-
-                </p>
-
-                <p
-                  className={`text-4xl font-bold ${
-                    !bestMatch
-                      ? "text-gray-400"
-                      : bestMatch.score >= 90
-                      ? "text-green-600"
-                      : bestMatch.score >= 80
-                      ? "text-blue-600"
-                      : bestMatch.score >= 70
-                      ? "text-orange-500"
-                      : "text-red-600"
-                  }`}
-                >
-
-                  {bestMatch
-                    ? `${bestMatch.score}%`
-                    : "--"}
-
-                </p>
-
+                <p className="text-sm text-gray-500">As Buyer</p>
+                <p className="text-3xl font-bold text-blue-600">{counts.buyer}</p>
               </div>
 
-              <div className="pt-3">
-
-                <Link
-  href={`/contacts/${buyer.id}/matches`}
-                  className={`inline-flex items-center justify-center rounded-lg px-5 py-3 font-semibold text-white transition ${
-                    matchedCount === 0
-                      ? "bg-gray-400 pointer-events-none"
-                      : "bg-blue-600 hover:bg-blue-700"
-                  }`}
-                >
-
-                  View Matching Listings
-
-                </Link>
-
+              <div>
+                <p className="text-sm text-gray-500">As Owner</p>
+                <p className="text-3xl font-bold text-amber-700">{counts.owner}</p>
               </div>
+
+            </div>
+
+            <div className="pt-5">
+
+              <a
+                href="#link-listing"
+                className="inline-flex items-center justify-center rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700"
+              >
+                ＋ Link a listing
+              </a>
 
             </div>
 
           </div>
 
         </div>
+
+        {/* ================================= */}
+        {/* LINKED LISTINGS (made by hand) */}
+        {/* ================================= */}
+
+        <ContactListingLinks
+          contactId={Number(buyer.id)}
+          listings={listingOptions}
+          links={links}
+          buyerTableReady={buyerTableReady}
+        />
 
         {/* ================================= */}
         {/* GENERAL INFORMATION */}
@@ -540,12 +500,6 @@ const isTenant =
 
         )}
 
-        {isOwner && (
-  <OwnerPropertiesSection
-    buyer={buyer}
-    properties={ownerProperties ?? []}
-  />
-)}
 
         
 
