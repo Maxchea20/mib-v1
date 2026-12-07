@@ -36,6 +36,7 @@ export const JOB_LABELS: Record<string, string> = {
   google_business_post: "Google Business post",
   generate_property_video: "Property video",
   listing_intake: "Listing intake",
+  facebook_delete_post: "Facebook post removal",
   test_job: "Test job",
   background_test: "Background test",
 };

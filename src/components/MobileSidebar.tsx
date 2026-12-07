@@ -61,6 +61,13 @@ export default function MobileSidebar({ open, onClose }: Props) {
             Worker queue
           </Link>
           <Link
+            href="/marketing/old-posts"
+            onClick={onClose}
+            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
+          >
+            Old Facebook posts
+          </Link>
+          <Link
             href="/profile"
             onClick={onClose}
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
