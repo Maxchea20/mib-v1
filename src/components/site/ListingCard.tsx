@@ -3,9 +3,10 @@ import ThumbImg from "@/components/ThumbImg";
 import type { PublicListing, PublicPhoto } from "@/site/data";
 import { formatPrice, locationLine, sizeText, sortPhotos } from "@/site/format";
 import { t, type Lang } from "@/site/i18n";
+import { localizeListing } from "@/site/localize";
 
 export default function ListingCard({
-  listing,
+  listing: rawListing,
   photos,
   lang,
   base,
@@ -16,12 +17,13 @@ export default function ListingCard({
   base: string;
 }) {
   const text = t(lang);
+  const listing = localizeListing(rawListing, lang);
   const cover = sortPhotos(listing, photos)[0]?.image_url ?? null;
   const hasRooms = (listing.bedrooms ?? 0) > 0 || (listing.bathrooms ?? 0) > 0;
   const size =
     listing.category === "Land"
-      ? listing.land_size
-      : sizeText(listing.built_up) || listing.land_size;
+      ? sizeText(listing.land_size, lang)
+      : sizeText(listing.built_up, lang) || sizeText(listing.land_size, lang);
 
   return (
     <Link

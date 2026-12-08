@@ -1,6 +1,7 @@
 import { BRAND } from "./brand";
 import { fill, pathFor, t, type Lang } from "./i18n";
 import type { PublicListing, PublicPhoto } from "./data";
+import { AREA_UNIT } from "./localize";
 
 const COVER_TYPE: Record<string, string> = {
   Residential: "Front House",
@@ -67,13 +68,28 @@ export function titleCase(value: string | null | undefined): string {
   return (value ?? "").replace(/_/g, " ").trim();
 }
 
-/** "21700" -> "21,700 sqft". Text that already has a unit is left alone. */
-export function sizeText(value: string | null | undefined): string | null {
+const UNITS: Record<"ms" | "zh", { sqft: string; sqm: string; acre: string }> = {
+  ms: { sqft: "kps", sqm: "m²", acre: "ekar" },
+  zh: { sqft: "平方英尺", sqm: "平方米", acre: "英亩" },
+};
+
+/** The units in a size ("sqft", "acres") in the visitor's language. The number is not changed. */
+export function unitsIn(value: string, lang: Lang): string {
+  if (lang === "en") return value;
+  const u = UNITS[lang];
+  return value
+    .replace(/\bsq\.?\s?ft\.?\b|\bsqft\b/gi, u.sqft)
+    .replace(/\bsq\.?\s?m(?:eters?)?\b|\bsqm\b/gi, u.sqm)
+    .replace(/\bacres?\b/gi, u.acre);
+}
+
+/** "21700" -> "21,700 sqft" (kps / 平方英尺 in BM / Chinese). Text that already has a unit keeps it, translated. */
+export function sizeText(value: string | null | undefined, lang: Lang = "en"): string | null {
   const v = (value ?? "").trim();
   if (!v) return null;
   if (/^[\d,.\s]+$/.test(v)) {
     const n = Number(v.replace(/[,\s]/g, ""));
-    if (Number.isFinite(n)) return `${n.toLocaleString("en-MY")} sqft`;
+    if (Number.isFinite(n)) return `${n.toLocaleString("en-MY")} ${AREA_UNIT[lang]}`;
   }
-  return v;
+  return unitsIn(v, lang);
 }

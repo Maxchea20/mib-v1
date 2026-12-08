@@ -27,9 +27,14 @@ export default async function ListingsPage() {
             Listings
           </h1>
         </div>
-        <Link href="/listings/new" className="btn-primary">
-          Add listing
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link href="/listings/translations" className="text-sm underline">
+            Translations
+          </Link>
+          <Link href="/listings/new" className="btn-primary">
+            Add listing
+          </Link>
+        </div>
       </div>
 
       {listings?.length === 0 && (

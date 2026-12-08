@@ -40,6 +40,13 @@ export type PublicListing = {
   land_type: string | null;
   description: string | null;
   highlights: string[] | null;
+  // Translations written in MIB (Translations page). Empty until a listing is translated.
+  title_ms?: string | null;
+  title_zh?: string | null;
+  description_ms?: string | null;
+  description_zh?: string | null;
+  highlights_ms?: string[] | null;
+  highlights_zh?: string[] | null;
 };
 
 export type PublicPhoto = {

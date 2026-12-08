@@ -5,6 +5,7 @@ import Gallery from "@/components/site/Gallery";
 import ShareButtons from "@/components/site/ShareButtons";
 import WhatsAppIcon from "@/components/site/WhatsAppIcon";
 import { BRAND } from "@/site/brand";
+import { localizeListing, valueText, valueListText } from "@/site/localize";
 import { requireLang } from "@/site/context";
 import { alternatesFor, OG_LOCALE } from "@/site/seo";
 import { breadcrumbSchema, listingSchema, safeJson } from "@/site/schema";
@@ -19,7 +20,6 @@ import {
   locationLine,
   sizeText,
   sortPhotos,
-  titleCase,
   whatsappMessage,
   whatsappUrl,
 } from "@/site/format";
@@ -47,8 +47,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return { title: "Not found", robots: { index: false, follow: false } };
   }
 
-  const { listing, photos } = found;
   const lang = requireLang(rawLang);
+  const { photos } = found;
+  const listing = localizeListing(found.listing, lang);
   const price = formatPrice(listing, lang);
   const place = locationLine(listing);
   const title = `${listing.title ?? "Property"}${place ? `, ${place}` : ""}`;
@@ -89,9 +90,10 @@ export default async function ListingPage({ params }: Props) {
 
   if (!found) notFound();
 
-  const { listing, photos } = found;
-  const video = await getVideoForListing(listing.id);
   const lang = requireLang(rawLang);
+  const { photos } = found;
+  const listing = localizeListing(found.listing, lang);
+  const video = await getVideoForListing(listing.id);
   const base = basePath(lang);
   const text = t(lang);
   const images = sortPhotos(listing, photos).map((p) => p.image_url as string);
@@ -101,17 +103,17 @@ export default async function ListingPage({ params }: Props) {
   const url = listingUrl(listing.id, lang);
 
   const rows: [string, string | number | null][] = [
-    [text.propertyType, [listing.property_sub_type || listing.property_type, listing.unit_type].filter(Boolean).join(" · ") || null],
+    [text.propertyType, valueListText([listing.property_sub_type || listing.property_type, listing.unit_type], lang) || null],
     [text.bedrooms, (listing.bedrooms ?? 0) > 0 ? listing.bedrooms : null],
     [text.bathrooms, (listing.bathrooms ?? 0) > 0 ? listing.bathrooms : null],
-    [text.builtUp, sizeText(listing.built_up)],
-    [text.landSize, listing.land_size],
-    [text.tenure, titleCase(listing.tenure) || null],
-    [text.titleType, titleCase(listing.title_type) || null],
-    [text.landType, titleCase(listing.land_type) || null],
-    [text.furnishing, titleCase(listing.furnishing) || null],
+    [text.builtUp, sizeText(listing.built_up, lang)],
+    [text.landSize, sizeText(listing.land_size, lang)],
+    [text.tenure, valueText(listing.tenure, lang) || null],
+    [text.titleType, valueText(listing.title_type, lang) || null],
+    [text.landType, valueText(listing.land_type, lang) || null],
+    [text.furnishing, valueText(listing.furnishing, lang) || null],
     [text.parking, (listing.parking_spaces ?? 0) > 0 ? listing.parking_spaces : null],
-    [text.facing, titleCase(listing.facing) || null],
+    [text.facing, valueText(listing.facing, lang) || null],
   ];
   const loan = loanEstimate(listing);
   const loanText = loan ? loanCopy(loan, lang) : null;
