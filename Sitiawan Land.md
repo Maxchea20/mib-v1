@@ -46,4 +46,4 @@ Source: seller's text listing plus Google Earth / Google Maps screenshots (route
 ## Drive from KLIA (Google Maps screenshot)
 - Fastest: 3 hr 44 min, 263 km.
 - Alternative: 4 hr 25 min, 260 km.
-- Route goes via Putrajaya, Kuala Lumpur side, Kuala Selangor, Teluk Intan side and Sitiawan to the pin near Nelayan Tiga Chalet.
+- Route goes via Putrajaya, Kuala Selangor and the coastal road (Route 5) to the pin near Nelayan Tiga Chalet, Sitiawan.
