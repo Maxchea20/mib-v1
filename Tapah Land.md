@@ -34,3 +34,7 @@ Source: screenshot of a flyer titled "Vacant Land For Sale, Tapah" (106 acre).
 - Other route options shown: 2 hr 46 min (202 km) and 2 hr 44 min (204 km).
 - The pin is at R&R Temoh, not at the land itself. The land is near Chenderian, so the real drive depends on where the site gate is. The flyer's 5 km access road from the main road is extra.
 - The earlier Temoh Agri Land map showed 2 hr 34 min (207 km). Times vary with the time of day the map was checked.
+
+## Topographic map
+- Elevation scale runs only from 20 m (blue) to 41 m (yellow-green), so the land and its surroundings are low and gently graded.
+- The pond sits in the lower ground. A river winds past the east side. The highest ground in the frame is the bare ex-mining area to the north-east.
