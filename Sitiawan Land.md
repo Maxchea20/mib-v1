@@ -6,6 +6,7 @@ Source: seller's text listing plus Google Earth / Google Maps screenshots (route
 - **Title of listing:** Perak, Manjung, Lumut, 102 acres, Zoning Residential, land for sale
 - **Location:** Mukim Lumut, Daerah Manjung, Perak 32200
 - **Location point:** 4.282836, 100.642335
+- **Google Maps link:** https://maps.app.goo.gl/RprQE1R9XFJBsYRL6 (pin at Nelayan Tiga Chalet Sitiawan, the land's south-west corner)
 - **Size:** 102 acres
 - **Lot type:** Non Bumi Lot
 - **Tenure:** Freehold
