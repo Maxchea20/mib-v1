@@ -27,3 +27,10 @@ Source: screenshot of a flyer titled "Vacant Land For Sale, Tapah" (106 acre).
 - Pale, bare ex-mining ground and more ponds lie to the north-east.
 - A large forested mountain range fills the horizon to the north, about 6.4 km away per the user's annotation.
 - Not stated anywhere: whether the pond area is inside the 35 lots, and how the 5 km access road connects to the main road.
+
+## Drive from KLIA (Google Maps screenshot)
+- Route: Kuala Lumpur International Airport to the R&R Temoh area, via the AH2 corridor through Putrajaya, Shah Alam, Rawang, Tanjong Malim, Slim River and Sungkai.
+- Fastest route shown: 2 hr 45 min, 208 km.
+- Other route options shown: 2 hr 46 min (202 km) and 2 hr 44 min (204 km).
+- The pin is at R&R Temoh, not at the land itself. The land is near Chenderian, so the real drive depends on where the site gate is. The flyer's 5 km access road from the main road is extra.
+- The earlier Temoh Agri Land map showed 2 hr 34 min (207 km). Times vary with the time of day the map was checked.
