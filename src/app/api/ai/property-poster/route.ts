@@ -1,4 +1,5 @@
 import OpenAI, { toFile } from "openai";
+import { LOGO_PNG } from "@/lib/quickVideo/assets.generated";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/apiAuth";
@@ -197,8 +198,10 @@ IMPORTANT:
 
 The contact information must be displayed exactly as supplied.
 
+The website address maxproperty.my MUST appear in the footer, clearly readable, together with the phone number.
+
 Do NOT invent:
-- logo 
+- logo (the REAL logo is supplied as the LAST image: copy it exactly, never redraw or restyle it)
 - brand
 - agent name
 - phone number
@@ -219,7 +222,9 @@ MAX CHEA
 
 ☎ [016-5210993]
 
-🌐 [Facebook.com/maxzchea]
+🌐 [maxproperty.my]
+
+📘 [Facebook.com/maxzchea]
 
 The MAXCHEA PROPERTY branding should feel premium,
 clean and corporate.
@@ -228,7 +233,7 @@ The footer should NOT overpower the property photography.
 
 Use strong typography and good spacing.
 
-NO logo/branding should be positioned naturally
+The supplied MAXCHEA PROPERTY logo MUST appear on the poster, placed naturally
 according to the overall poster composition.
 
 Do NOT create a generic contact-information box.
@@ -588,6 +593,15 @@ export async function POST(
         )
       );
 
+    // The real logo goes last, so the AI copies it instead of inventing one.
+    imageFiles.push(
+      await toFile(
+        Buffer.from(LOGO_PNG.replace(/^data:image\/png;base64,/, ""), "base64"),
+        "maxchea-property-logo.png",
+        { type: "image/png" }
+      )
+    );
+
     console.log(
       "AI POSTER: prepared",
       imageFiles.length,
@@ -647,7 +661,7 @@ AVAILABLE PROPERTY PHOTOGRAPHS
 
 ${photoInformation}
 
-These uploaded images are the REAL property photographs.
+These uploaded images are the REAL property photographs, EXCEPT the very last image, which is the official MAXCHEA PROPERTY LOGO (not a property photo: never use it as a photograph, and place it exactly as supplied in the footer/branding area).
 
 Study ALL supplied photographs.
 
