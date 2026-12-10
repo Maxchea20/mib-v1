@@ -183,7 +183,7 @@ export default function AIDesignTab({
       imageUrl;
 
     link.download =
-      `${listing?.title || "property"}-AI-poster-${index + 1}.${/\.jpe?g(\?|$)/i.test(imageUrl) ? "jpg" : "png"}`;
+      `${listing?.title || "property"}-AI-poster-${index + 1}.png`;
 
     link.target =
       "_blank";
