@@ -233,6 +233,11 @@ The footer should NOT overpower the property photography.
 
 Use strong typography and good spacing.
 
+ABSOLUTELY NO PEOPLE: never draw, generate or include any person,
+face, agent portrait, silhouette or human figure anywhere on the
+poster. The poster shows the property, the logo and the contact
+details only.
+
 The supplied MAXCHEA PROPERTY logo MUST appear on the poster, placed naturally
 according to the overall poster composition.
 
