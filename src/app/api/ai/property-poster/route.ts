@@ -1,5 +1,5 @@
 import OpenAI, { toFile } from "openai";
-import { withFooter } from "@/lib/posterFooter";
+import { LOGO_PNG } from "@/lib/quickVideo/assets.generated";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/apiAuth";
@@ -35,6 +35,7 @@ Create ONE finished vertical real estate advertising poster using:
 
 1. The supplied REAL PROPERTY DATABASE.
 2. The supplied REAL PROPERTY PHOTOGRAPHS.
+3. The supplied REAL AGENT INFORMATION.
 
 You are responsible for the entire visual design.
 
@@ -172,6 +173,8 @@ HOW MUCH?
 
 WHY IS IT SPECIAL?
 
+WHO DO I CONTACT?
+
 The selling price must be highly visible.
 
 The location must be clear.
@@ -181,23 +184,71 @@ The strongest selling point must receive strong visual emphasis.
 Secondary information must never overpower the property photographs.
 
 ==================================================
-NO FOOTER, NO PEOPLE, NO LOGO
+BRANDING & CONTACT FOOTER
 ==================================================
 
-The agent's real photo, logo and contact details are added
-afterwards by our server, underneath your design.
+MIB PROPERTIES branding must be clearly visible.
 
-So you MUST NOT draw:
-- any footer, contact bar or contact details
-- any logo, brand name or "MAXCHEA" / "MAX CHEA" text
-- phone numbers, websites or social media
-- ANY person, face, agent portrait or silhouette
+Create a professional branded footer or lower section
+that contains the agent/contact information.
 
-Use the WHOLE canvas for the property: photographs, headline,
-price and the property details. The very bottom edge of your
-design must be part of the property design (the footer is
-attached below it, so keep important content away from the
-last 20 pixels).
+Use the supplied agent information accurately.
+
+IMPORTANT:
+
+The contact information must be displayed exactly as supplied.
+
+The website address maxproperty.my MUST appear in the footer, clearly readable, together with the phone number.
+
+Do NOT invent:
+- logo (the REAL logo is supplied as the LAST image: copy it exactly, never redraw or restyle it)
+- brand
+- agent name
+- phone number
+- email
+- website
+- registration number
+
+Preferred footer hierarchy:
+
+MAXCHEA
+PROPERTY
+
+Your Property, Our Priority.
+
+YOUR TRUSTED PROPERTY PARTNER
+
+MAX CHEA
+
+☎ [016-5210993]
+
+🌐 [maxproperty.my]
+
+📘 [Facebook.com/maxzchea]
+
+The MAXCHEA PROPERTY branding should feel premium,
+clean and corporate.
+
+The footer should NOT overpower the property photography.
+
+Use strong typography and good spacing.
+
+ABSOLUTELY NO PEOPLE: never draw, generate or include any person,
+face, agent portrait, silhouette or human figure anywhere on the
+poster. The poster shows the property, the logo and the contact
+details only.
+
+The supplied MAXCHEA PROPERTY logo MUST appear on the poster, placed naturally
+according to the overall poster composition.
+
+Do NOT create a generic contact-information box.
+
+Integrate the branding into the overall design.
+
+If a QR code is supplied or available, it may be incorporated
+into the footer.
+
+If QR information is unavailable, do NOT invent a QR code.
 
 ==================================================
 SOCIAL MEDIA
@@ -547,18 +598,14 @@ export async function POST(
         )
       );
 
-    // The owner's real profile photo (My profile). It is NOT sent to the AI: the server pastes it into the footer afterwards.
-    let agentPhoto: Buffer | null = null;
-    try {
-      const { data: prof } = await supabaseAdmin.from("agent_profile").select("photo_url").eq("id", 1).maybeSingle();
-      const url = typeof prof?.photo_url === "string" ? prof.photo_url.trim() : "";
-      if (/^https:\/\//i.test(url)) {
-        const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-        if (res.ok) agentPhoto = Buffer.from(await res.arrayBuffer());
-      }
-    } catch (e) {
-      console.error("AI POSTER: agent photo not available:", e instanceof Error ? e.message : e);
-    }
+    // The real logo goes last, so the AI copies it instead of inventing one.
+    imageFiles.push(
+      await toFile(
+        Buffer.from(LOGO_PNG.replace(/^data:image\/png;base64,/, ""), "base64"),
+        "maxchea-property-logo.png",
+        { type: "image/png" }
+      )
+    );
 
     console.log(
       "AI POSTER: prepared",
@@ -619,7 +666,7 @@ AVAILABLE PROPERTY PHOTOGRAPHS
 
 ${photoInformation}
 
-These uploaded images are the REAL property photographs, (there are no other images).
+These uploaded images are the REAL property photographs, EXCEPT the very last image, which is the official MAXCHEA PROPERTY LOGO (not a property photo: never use it as a photograph, and place it exactly as supplied in the footer/branding area).
 
 Study ALL supplied photographs.
 
@@ -735,13 +782,11 @@ Generate the FINAL POSTER IMAGE.
     |--------------------------------------------------------------------------
     */
 
-    const imageBuffer = await withFooter(
+    const imageBuffer =
       Buffer.from(
         imageBase64,
         "base64"
-      ),
-      agentPhoto
-    );
+      );
 
     /*
     |--------------------------------------------------------------------------
