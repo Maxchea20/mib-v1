@@ -593,22 +593,6 @@ export async function POST(
         )
       );
 
-    // The owner's real profile photo (My profile). It goes in before the logo; without it the AI must not show any person.
-    let hasAgentPhoto = false;
-    try {
-      const { data: prof } = await supabaseAdmin.from("agent_profile").select("photo_url").eq("id", 1).maybeSingle();
-      const url = typeof prof?.photo_url === "string" ? prof.photo_url.trim() : "";
-      if (/^https:\/\//i.test(url)) {
-        const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-        if (res.ok) {
-          imageFiles.push(await toFile(Buffer.from(await res.arrayBuffer()), "agent-profile-photo.jpg", { type: res.headers.get("content-type")?.split(";")[0] || "image/jpeg" }));
-          hasAgentPhoto = true;
-        }
-      }
-    } catch (e) {
-      console.error("AI POSTER: agent photo not available:", e instanceof Error ? e.message : e);
-    }
-
     // The real logo goes last, so the AI copies it instead of inventing one.
     imageFiles.push(
       await toFile(
@@ -662,10 +646,6 @@ export async function POST(
     |--------------------------------------------------------------------------
     */
 
-    const AGENT_NOTE = hasAgentPhoto
-      ? "The LAST image is the official MAXCHEA PROPERTY LOGO and the image before it is the REAL PORTRAIT of the agent, Max Chea. Neither is a property photograph: never use them as one. Copy the logo exactly as supplied in the footer/branding area. If you show a person on the poster, it MUST be this exact portrait (same face, same person: cut out and place it, do not redraw or restyle the face). Never create, draw or generate any other person or face."
-      : "The LAST image is the official MAXCHEA PROPERTY LOGO (not a property photograph: never use it as one, and place it exactly as supplied in the footer/branding area). Do NOT draw or generate any person or face anywhere on the poster.";
-
     const prompt = `
 ${CREATIVE_DIRECTOR_PROMPT}
 
@@ -681,7 +661,7 @@ AVAILABLE PROPERTY PHOTOGRAPHS
 
 ${photoInformation}
 
-These uploaded images are the REAL property photographs, EXCEPT the final image(s). ${AGENT_NOTE}
+These uploaded images are the REAL property photographs, EXCEPT the very last image, which is the official MAXCHEA PROPERTY LOGO (not a property photo: never use it as a photograph, and place it exactly as supplied in the footer/branding area).
 
 Study ALL supplied photographs.
 
