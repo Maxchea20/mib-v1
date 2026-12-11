@@ -14,6 +14,8 @@ type FacebookGroup = {
   group_url: string;
   language:
     | "chinese"
+    | "malay"
+    | "english"
     | "non_chinese";
   region: string;
   is_active: boolean;
