@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
 import { coverPhotoMap } from "@/lib/photoTemplates";
+import { supabase } from "@/lib/supabase";
+import { applyList, cleanListName, languageLabel, languageMatches, type GroupList } from "@/lib/groupLists";
 
 type FacebookGroup = {
   id: string;
   name: string;
   group_url: string;
-  language: "chinese" | "non_chinese";
+  language: "chinese" | "malay" | "english" | "non_chinese";
   region: string;
   is_active: boolean;
 };
@@ -41,7 +43,7 @@ export default function MarketingListingSelector({
     useState("");
 
   const [languageFilter, setLanguageFilter] =
-    useState<"all" | "chinese" | "non_chinese">(
+    useState<"all" | "chinese" | "malay" | "english">(
       "all"
     );
 
@@ -323,10 +325,7 @@ export default function MarketingListingSelector({
 
     return facebookGroups.filter(
       (group) => {
-        if (
-          languageFilter !== "all" &&
-          group.language !== languageFilter
-        ) {
+        if (!languageMatches(languageFilter, group.language)) {
           return false;
         }
 
@@ -405,6 +404,80 @@ export default function MarketingListingSelector({
 
   const clearGroups = () => {
     setSelectedGroupIds([]);
+  };
+
+  /*
+  |--------------------------------------------------------------------------
+  | SAVED GROUP LISTS (favourites)
+  |--------------------------------------------------------------------------
+  */
+
+  const [savedLists, setSavedLists] = useState<GroupList[]>([]);
+  const [listsReady, setListsReady] = useState<"loading" | "ok" | "missing">("loading");
+  const [newListName, setNewListName] = useState("");
+  const [listMessage, setListMessage] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    supabase
+      .from("facebook_group_lists")
+      .select("id,name,group_ids")
+      .order("name", { ascending: true })
+      .then(({ data, error: listError }) => {
+        if (!alive) return;
+        if (listError) {
+          setListsReady("missing");
+          return;
+        }
+        setSavedLists((data ?? []) as GroupList[]);
+        setListsReady("ok");
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const applySavedList = (list: GroupList) => {
+    const { ids, skipped } = applyList(list, facebookGroups.map((g) => g.id));
+    setSelectedGroupIds(ids);
+    setListMessage(
+      `"${list.name}": ${ids.length} group${ids.length === 1 ? "" : "s"} ticked${skipped ? `, ${skipped} skipped (no longer in the list)` : ""}.`
+    );
+  };
+
+  const saveList = async () => {
+    const name = cleanListName(newListName);
+    if (!name) {
+      setListMessage("Type a name for the list first.");
+      return;
+    }
+    if (selectedGroupIds.length === 0) {
+      setListMessage("Tick some groups first, then save.");
+      return;
+    }
+    const existing = savedLists.find((l) => l.name.toLowerCase() === name.toLowerCase());
+    const row = { name, group_ids: selectedGroupIds };
+    const { data, error: saveError } = existing
+      ? await supabase.from("facebook_group_lists").update(row).eq("id", existing.id).select("id,name,group_ids").single()
+      : await supabase.from("facebook_group_lists").insert(row).select("id,name,group_ids").single();
+    if (saveError || !data) {
+      setListMessage(`Could not save: ${saveError?.message ?? "unknown error"}`);
+      return;
+    }
+    setSavedLists((cur) => [...cur.filter((l) => l.id !== data.id), data as GroupList].sort((a, b) => a.name.localeCompare(b.name)));
+    setNewListName("");
+    setListMessage(`${existing ? "Updated" : "Saved"} "${name}" with ${selectedGroupIds.length} groups.`);
+  };
+
+  const deleteList = async (list: GroupList) => {
+    if (!window.confirm(`Delete the saved list "${list.name}"? The groups themselves are not touched.`)) return;
+    const { error: delError } = await supabase.from("facebook_group_lists").delete().eq("id", list.id);
+    if (delError) {
+      setListMessage(`Could not delete: ${delError.message}`);
+      return;
+    }
+    setSavedLists((cur) => cur.filter((l) => l.id !== list.id));
+    setListMessage(`Deleted "${list.name}".`);
   };
 
   /*
@@ -1124,6 +1197,49 @@ export default function MarketingListingSelector({
                 className="w-full border rounded-lg px-3 py-2.5 text-sm text-black bg-white outline-none focus:ring-2 focus:ring-blue-500 mb-4"
               />
 
+              {/* SAVED LISTS */}
+
+              <div className="mb-4 rounded-lg border bg-gray-50 p-3">
+                <p className="text-xs font-semibold text-gray-600 mb-2">Favourite lists</p>
+                {listsReady === "missing" ? (
+                  <p className="text-xs text-red-600">
+                    Saved lists are not set up yet. Run <code>supabase/audit/16_facebook_group_lists.sql</code> once in the Supabase SQL Editor.
+                  </p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap gap-2 mb-3">
+                      {savedLists.length === 0 && listsReady === "ok" ? (
+                        <span className="text-xs text-gray-500">No saved lists yet.</span>
+                      ) : null}
+                      {savedLists.map((list) => (
+                        <span key={list.id} className="inline-flex items-center rounded-lg border bg-white text-xs">
+                          <button type="button" onClick={() => applySavedList(list)} disabled={posting} className="px-3 py-1.5 font-medium text-gray-800 hover:bg-gray-100 rounded-l-lg">
+                            {list.name} ({list.group_ids.length})
+                          </button>
+                          <button type="button" onClick={() => deleteList(list)} disabled={posting} aria-label={`Delete list ${list.name}`} className="px-2 py-1.5 text-gray-400 hover:text-red-600">
+                            ×
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <input
+                        value={newListName}
+                        onChange={(e) => setNewListName(e.target.value)}
+                        placeholder="Name this selection, e.g. Ipoh Chinese"
+                        maxLength={60}
+                        disabled={posting}
+                        className="min-w-0 flex-1 border rounded-lg px-3 py-2 text-xs text-black bg-white outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <button type="button" onClick={saveList} disabled={posting} className="text-xs bg-blue-600 hover:bg-blue-700 text-white px-3 py-2 rounded-lg">
+                        Save list ({selectedGroupIds.length})
+                      </button>
+                    </div>
+                  </>
+                )}
+                {listMessage ? <p className="mt-2 text-xs text-gray-600">{listMessage}</p> : null}
+              </div>
+
               {/* LANGUAGE FILTER */}
 
               <div className="mb-4">
@@ -1137,10 +1253,8 @@ export default function MarketingListingSelector({
                   {[
                     ["all", "All"],
                     ["chinese", "Chinese"],
-                    [
-                      "non_chinese",
-                      "Non-Chinese",
-                    ],
+                    ["malay", "Malay"],
+                    ["english", "English"],
                   ].map(
                     ([value, label]) => (
                       <button
@@ -1315,10 +1429,7 @@ export default function MarketingListingSelector({
                             </p>
 
                             <p className="text-xs text-gray-400 mt-0.5">
-                              {group.language ===
-                              "chinese"
-                                ? "Chinese"
-                                : "Non-Chinese"}{" "}
+                              {languageLabel(group.language)}{" "}
                               •{" "}
                               {group.region
                                 .charAt(0)
