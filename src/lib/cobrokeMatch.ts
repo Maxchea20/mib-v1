@@ -243,3 +243,36 @@ export function wantSummary(req: Rec): string[] {
   for (const r of evaluate(req, {}).rows) if (r.key !== "location" || r.wanted) out.push(`${r.label}: ${r.wanted}`);
   return out;
 }
+
+/* ---------------------------------------------------- nearby areas (AI) */
+
+export type NearbyAsk = { id: number; place: string };
+type NearbyItem = { listing: { id: number; area: string | null; city: string | null }; evaluated: Evaluated };
+
+/** Listings that failed only on location: these are the ones worth asking the AI "is it nearby?" about. Capped. */
+export function nearbyAsks(items: NearbyItem[], cap = 40): NearbyAsk[] {
+  const out: NearbyAsk[] = [];
+  for (const it of items) {
+    const loc = it.evaluated.rows.find((r) => r.key === "location");
+    if (!loc || loc.status !== "no") continue;
+    const place = [it.listing.area, it.listing.city].filter(Boolean).join(", ").trim();
+    if (!place) continue;
+    out.push({ id: it.listing.id, place });
+    if (out.length >= cap) break;
+  }
+  return out;
+}
+
+/** Keeps only well-formed answers about ids we asked for. Notes are trimmed and short. */
+export function cleanNearby(raw: unknown, asked: number[]): Record<number, string> {
+  const out: Record<number, string> = {};
+  const list = raw && typeof raw === "object" && Array.isArray((raw as Rec).results) ? ((raw as Rec).results as unknown[]) : [];
+  for (const r of list) {
+    if (!r || typeof r !== "object") continue;
+    const { id, nearby, note } = r as Rec;
+    const n = Number(id);
+    if (!asked.includes(n) || nearby !== true) continue;
+    out[n] = String(note ?? "Nearby").trim().slice(0, 100) || "Nearby";
+  }
+  return out;
+}

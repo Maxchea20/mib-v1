@@ -73,3 +73,15 @@ test("ranking and percent", () => {
   assert.ok(ranked[0].evaluated.percent > ranked[1].evaluated.percent);
   assert.equal(fmtRM(760000), "RM 760,000");
 });
+
+import { nearbyAsks, cleanNearby } from "./cobrokeMatch.ts";
+test("nearby asks only for listings that failed on location, and answers are cleaned", () => {
+  const mk = (id, area, status) => ({ listing: { id, area, city: "Ipoh" }, evaluated: { rows: [{ key: "location", label: "Location", wanted: "x", have: "y", status }], matched: 0, total: 1, percent: 0 } });
+  const asks = nearbyAsks([mk(1, "Menglembu", "no"), mk(2, "Tambun", "match"), mk(3, null, "no"), mk(4, "Lahat", "no")]);
+  assert.deepEqual(asks.map((a) => a.id), [1, 3, 4]);
+  assert.equal(asks[0].place, "Menglembu, Ipoh");
+  assert.equal(nearbyAsks([mk(1, "A", "no"), mk(2, "B", "no")], 1).length, 1);
+  const clean = cleanNearby({ results: [{ id: 1, nearby: true, note: "  About 10 minutes from Ipoh  " }, { id: 4, nearby: false, note: "far" }, { id: 99, nearby: true, note: "not asked" }, null] }, [1, 3, 4]);
+  assert.deepEqual(clean, { 1: "About 10 minutes from Ipoh" });
+  assert.deepEqual(cleanNearby("junk", [1]), {});
+});

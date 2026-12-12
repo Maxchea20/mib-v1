@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { fmtRM, wantSummary, type Evaluated, type Rec } from "@/lib/cobrokeMatch";
+import { fmtRM, nearbyAsks, wantSummary, type Evaluated, type Rec } from "@/lib/cobrokeMatch";
 
 /*
 | Cobroke Match screen. Paste a WhatsApp requirement, press one button, and see ONLY the listings of
@@ -14,7 +14,7 @@ type Item = {
   evaluated: Evaluated;
 };
 type Results = { matches: Item[]; hidden: number; coMatches?: Item[]; coHidden?: number };
-type Saved = { inquiry: string; requirements: Rec | null; results: Results | null };
+type Saved = { inquiry: string; requirements: Rec | null; results: Results | null; near?: Record<number, string> };
 
 const KEY = "mib-cobroke-match";
 const EMPTY: Saved = { inquiry: "", requirements: null, results: null };
@@ -42,7 +42,7 @@ export default function AICobrokeMatcher() {
     try { return raw ? { ...EMPTY, ...JSON.parse(raw) } : EMPTY; } catch { return EMPTY; }
   }, [raw]);
 
-  const [busy, setBusy] = useState<"" | "reading" | "matching">("");
+  const [busy, setBusy] = useState<"" | "reading" | "matching" | "nearby">("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -72,7 +72,26 @@ export default function AICobrokeMatcher() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || "Failed to find matching listings.");
-      save({ inquiry: saved.inquiry, requirements, results: { matches: data.matches ?? [], hidden: data.hidden ?? 0, coMatches: data.coMatches ?? [], coHidden: data.coHidden ?? 0 } });
+      const results: Results = { matches: data.matches ?? [], hidden: data.hidden ?? 0, coMatches: data.coMatches ?? [], coHidden: data.coHidden ?? 0 };
+      save({ inquiry: saved.inquiry, requirements, results });
+
+      // A hint only: which listings that missed on place are still close by. Never blocks the results.
+      const wanted = Array.isArray(requirements.location_keywords) ? (requirements.location_keywords as unknown[]).map(String) : [];
+      const asks = nearbyAsks([...results.matches, ...(results.coMatches ?? [])]);
+      if (wanted.length && asks.length) {
+        setBusy("nearby");
+        try {
+          const nr = await fetch("/api/ai/match/nearby", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ wanted, places: asks }),
+          });
+          const nd = await nr.json();
+          if (nr.ok && nd.success) save({ inquiry: saved.inquiry, requirements, results, near: nd.nearby ?? {} });
+        } catch {
+          /* the hint is optional */
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -122,6 +141,12 @@ export default function AICobrokeMatcher() {
                       <span className="text-xs font-semibold text-stone-700">{e.matched} of {e.total}</span>
                     </div>
 
+                    {saved.near?.[l.id] && (
+                      <p className="mt-2 rounded bg-amber-50 px-2 py-1 text-xs text-amber-900">
+                        ≈ Nearby (AI hint, not counted): {saved.near[l.id]}
+                      </p>
+                    )}
+
                     <ul className="mt-2 divide-y divide-stone-100 text-sm">
                       {e.rows.map((r) => (
                         <li key={r.key} className="flex items-start gap-2 py-1.5">
@@ -163,7 +188,7 @@ export default function AICobrokeMatcher() {
         />
         <div className="mt-3 flex flex-wrap gap-3">
           <button type="button" onClick={run} disabled={busy !== ""} className="min-h-11 rounded bg-blue-600 px-5 py-2 font-medium text-white hover:bg-blue-700 disabled:bg-gray-400">
-            {busy === "reading" ? "Reading the message…" : busy === "matching" ? "Matching listings…" : "Find matches"}
+            {busy === "reading" ? "Reading the message…" : busy === "matching" ? "Matching listings…" : busy === "nearby" ? "Checking nearby areas…" : "Find matches"}
           </button>
           <button type="button" onClick={clear} disabled={busy !== ""} className="min-h-11 rounded bg-gray-600 px-5 py-2 font-medium text-white hover:bg-gray-700 disabled:bg-gray-400">
             Clear
