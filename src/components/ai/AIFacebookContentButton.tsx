@@ -110,8 +110,7 @@ export default function AIFacebookContentButton({
         !data.success
       ) {
         throw new Error(
-          data.error ||
-            "Failed to generate Facebook content."
+          `${data.error || "Failed to generate Facebook content."}${data.detail ? ` (${data.detail})` : ""}`
         );
       }
 

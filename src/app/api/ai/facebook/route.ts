@@ -3,6 +3,19 @@ import { requireUser } from "@/lib/apiAuth";
 import { NextResponse } from "next/server";
 import { captionLang, languageRule } from "@/lib/facebookCaption";
 
+export const maxDuration = 60;
+
+/** The real reason, for the owner's screen: status, code and message, with any key-like text removed. */
+function describeError(e: unknown): string {
+  const err = e as { status?: number; code?: string; type?: string; message?: string; name?: string } | null;
+  const parts = [err?.status ? `HTTP ${err.status}` : "", err?.code ?? err?.type ?? err?.name ?? "", err?.message ?? String(e)].filter(Boolean);
+  return parts
+    .join(" | ")
+    .replace(/sk-[A-Za-z0-9_\-*.]{6,}/g, "sk-…")
+    .replace(/\s+/g, " ")
+    .slice(0, 300);
+}
+
 const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
@@ -205,6 +218,7 @@ OUTPUT
         success: false,
         error:
           "Failed to generate Facebook content.",
+        detail: describeError(error),
       },
       {
         status: 500,
