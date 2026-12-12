@@ -329,6 +329,34 @@ business use
 Do not invent these requirements.
 
 ==================================================
+BUILT-UP (VERY IMPORTANT)
+==================================================
+
+"Build up", "built up", "built-up", "BU" and "bua" mean the BUILDING size, not the land size.
+Never put a built-up size into a land size field.
+
+"Build up min 1 acre"
+→ built_up_min: 1
+→ built_up_unit: "acre"
+
+"BU 20,000 sqft"
+→ built_up_min: 20000
+→ built_up_unit: "sqft"
+
+"land max 2 acres"
+→ industrial_land_size_max: 2 (for a factory or warehouse) or land_size_max: 2 (for land)
+→ unit: "acre"
+
+==================================================
+BUDGET
+==================================================
+
+One budget figure means the most they will pay:
+"Budget RM4.5mill" → budget_max: 4500000, budget_min: null, budget: 4500000.
+Only fill budget_min when they give a real range ("RM1m to 2m", "min 1m").
+Understand "mill", "m", "k", "juta".
+
+==================================================
 INDUSTRIAL
 ==================================================
 
@@ -555,6 +583,9 @@ Use this exact structure:
   "industrial_land_size_max": null,
   "industrial_land_size_unit": null,
   "industrial_built_up": null,
+  "built_up_min": null,
+  "built_up_max": null,
+  "built_up_unit": null,
   "industrial_ceiling_height": null,
   "industrial_ceiling_height_unit": null,
   "industrial_power_supply": null,
