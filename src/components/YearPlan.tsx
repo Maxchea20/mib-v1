@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { readTicks, subscribeTicks, writeTicks } from "@/lib/yearPlanTicks";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CATEGORIES, HEAT, MONTHS, MONTHS_FULL, MONTH_EMOJI,
@@ -27,14 +28,6 @@ const HERO_BG: Record<string, string> = {
   cool: "linear-gradient(135deg,#142a44,#1e3a5a)",
 };
 
-function readTicks(m: number): string {
-  try { return localStorage.getItem(storeKey(m)) || "{}"; } catch { return "{}"; }
-}
-function subscribeTicks(cb: () => void) {
-  window.addEventListener("yp-ticks", cb);
-  return () => window.removeEventListener("yp-ticks", cb);
-}
-const storeKey = (m: number) => `mib-year-plan-${new Date().getFullYear()}-${m}`;
 
 function ListingRow({ l, fit }: { l: PlanListingRow; fit: ReturnType<typeof seasonFit> }) {
   return (
@@ -153,8 +146,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
 
   function toggle(i: number, el: HTMLElement) {
     const next = { ...done, [i]: !done[i] };
-    try { localStorage.setItem(storeKey(sel), JSON.stringify(next)); } catch {}
-    window.dispatchEvent(new Event("yp-ticks"));
+    writeTicks(sel, next);
     if (next[i]) {
       const r = el.getBoundingClientRect();
       const all = missions.every((_, k) => next[k]);

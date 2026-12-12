@@ -5,7 +5,8 @@ import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import MatchedListings from "@/components/dashboard/MatchedListings";
 import Card, { CardHeader } from "@/components/ui/Card";
-import Badge from "@/components/ui/Badge";
+import YearPlanCard, { type DashListing } from "@/components/dashboard/YearPlanCard";
+import { myMonth } from "@/lib/yearPlan";
 import { summarize, type PostRow } from "@/lib/oldPosts";
 import { LIVE_STATUSES } from "@/lib/shareKit";
 import { formatMoney, getClaimed, getGross } from "@/lib/sales";
@@ -37,7 +38,7 @@ export default async function DashboardPage() {
       .in("status", status)
       .gte("created_at", dayStart);
 
-  const [posted, failed, waiting, postsResult, listingsResult, dealsResult, recentContacts, recentListings] = await Promise.all([
+  const [posted, failed, waiting, postsResult, listingsResult, dealsResult] = await Promise.all([
     supabase
       .from("desktop_jobs")
       .select("*", { count: "exact", head: true })
@@ -50,10 +51,8 @@ export default async function DashboardPage() {
       .select("*", { count: "exact", head: true })
       .in("status", ["pending", "queued", "scheduled", "waiting", "new", "running", "processing", "claimed", "in_progress", "started"]),
     supabase.from("facebook_posts").select("id,listing_id,group_url,post_url,status,posted_at"),
-    supabase.from("properties").select("id,title,status,is_public,translated_at,created_at,price,property_photos(id)"),
+    supabase.from("properties").select("id,title,status,is_public,translated_at,created_at,price,category,purpose,area,city,property_type,property_sub_type,land_type,property_photos(id)"),
     supabase.from("deals").select("*").eq("year", CURRENT_YEAR),
-    supabase.from("buyers").select("id,name,status").order("created_at", { ascending: false }).limit(5),
-    supabase.from("properties").select("id,title,status,price").order("created_at", { ascending: false }).limit(5),
   ]);
 
   // ---- Today: what needs doing ----
@@ -72,12 +71,27 @@ export default async function DashboardPage() {
     translated_at: string | null;
     created_at: string | null;
     price: number | null;
+    category: string | null;
+    purpose: string | null;
+    area: string | null;
+    city: string | null;
+    property_type: string | null;
+    property_sub_type: string | null;
+    land_type: string | null;
     property_photos: { id: number }[] | null;
   }[];
   const live = listings.filter((l) => l.is_public === true && LIVE_STATUSES.includes(l.status ?? ""));
   const untranslated = listingsResult.error ? null : live.filter((l) => !l.translated_at).length;
   const drafts = listings.filter((l) => l.status === "Draft");
   const noPhotos = live.filter((l) => !(l.property_photos?.length));
+
+  // Listings that can be sold now, for the Year plan card.
+  const planListings: DashListing[] = listings
+    .filter((l) => l.status === "Available")
+    .map((l) => ({
+      id: l.id, title: l.title, price: l.price, place: l.area || l.city,
+      category: l.category, purpose: l.purpose, property_type: l.property_type, property_sub_type: l.property_sub_type, land_type: l.land_type,
+    }));
 
   const tasks: Task[] = [
     { label: "Old Facebook posts to delete", count: old ? old.due : null, href: "/marketing/old-posts", hint: "14+ days old, waiting for your tick" },
@@ -141,6 +155,8 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
+      <YearPlanCard month={myMonth(now)} serverNow={now} listings={planListings} />
+
       <Card>
         <CardHeader caption="TODAY" title="What needs your attention" />
         <div className="divide-y divide-[var(--line)]">
@@ -198,41 +214,6 @@ export default async function DashboardPage() {
       </Card>
 
       <MatchedListings />
-
-      <div className="grid lg:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader caption="RECENT ACTIVITY" title="Recent Contacts" />
-          <div className="divide-y divide-[var(--line)]">
-            {recentContacts.data?.map((contact) => (
-              <Link key={contact.id} href={`/contacts/${contact.id}`} className="flex justify-between items-center px-6 py-4 hover:bg-[#f3eee6] transition-colors">
-                <p className="font-medium text-[var(--ink)]">{contact.name}</p>
-                {contact.status && <Badge status={contact.status}>{contact.status}</Badge>}
-              </Link>
-            ))}
-            {(!recentContacts.data || recentContacts.data.length === 0) && (
-              <div className="px-6 py-8 text-center text-[var(--ink-muted)] text-sm">No contacts yet.</div>
-            )}
-          </div>
-        </Card>
-
-        <Card>
-          <CardHeader caption="RECENT ACTIVITY" title="Recent Listings" />
-          <div className="divide-y divide-[var(--line)]">
-            {recentListings.data?.map((listing) => (
-              <Link key={listing.id} href={`/listings/${listing.id}`} className="flex justify-between items-center px-6 py-4 hover:bg-[#f3eee6] transition-colors">
-                <div>
-                  <p className="font-medium text-[var(--ink)]">{listing.title}</p>
-                  {listing.status && <Badge status={listing.status} className="mt-1">{listing.status}</Badge>}
-                </div>
-                <p className="font-data font-semibold text-[var(--ink)]">RM {Number(listing.price).toLocaleString()}</p>
-              </Link>
-            ))}
-            {(!recentListings.data || recentListings.data.length === 0) && (
-              <div className="px-6 py-8 text-center text-[var(--ink-muted)] text-sm">No listings yet.</div>
-            )}
-          </div>
-        </Card>
-      </div>
     </div>
   );
 }
