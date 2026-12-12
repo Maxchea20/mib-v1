@@ -27,3 +27,54 @@ export function workerCanRun(workerName: string | null | undefined, jobType: str
   const intake = jobType === INTAKE_JOB_TYPE;
   return (workerName ?? "").trim().toLowerCase() === INTAKE_WORKER.toLowerCase() ? intake : !intake;
 }
+
+/*
+|--------------------------------------------------------------------------
+| CHOOSING A POSTING WORKER (pure, unit-tested)
+|--------------------------------------------------------------------------
+|
+| More than one worker can post (Woody, and a second Facebook account such as Pecker).
+| A job goes to the worker you picked, if it is online. With no pick it goes to Woody,
+| or, if Woody is offline, to the most recently seen posting worker.
+| iProperty and Google Business only ever use Woody's logins, so they pass `onlyDefault`.
+|
+*/
+
+export type PostingWorkerRow = { id: string | number; worker_name: string | null; status?: string | null; last_seen?: string | null };
+
+const HEARTBEAT_LIMIT_MS = 90_000;
+const isOnline = (w: PostingWorkerRow, now: number): boolean => {
+  const seen = w.last_seen ? Date.parse(w.last_seen) : NaN;
+  if (Number.isFinite(seen)) return now - seen <= HEARTBEAT_LIMIT_MS;
+  return (w.status ?? "").toLowerCase() === "online"; // no heartbeat time: trust the status text
+};
+const sameName = (a: string | null | undefined, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
+
+export type PostingChoice =
+  | { ok: true; worker: PostingWorkerRow }
+  | { ok: false; status: number; error: string };
+
+export function choosePostingWorker(
+  rows: PostingWorkerRow[],
+  now: number,
+  opts: { requestedId?: string | number | null; onlyDefault?: boolean } = {}
+): PostingChoice {
+  const posting = rows.filter((w) => !sameName(w.worker_name, INTAKE_WORKER));
+  const online = posting.filter((w) => isOnline(w, now));
+  const sorted = [...online].sort((a, b) => (Date.parse(b.last_seen ?? "") || 0) - (Date.parse(a.last_seen ?? "") || 0));
+  const woody = sorted.find((w) => sameName(w.worker_name, POSTING_WORKER));
+
+  if (opts.onlyDefault) {
+    return woody ? { ok: true, worker: woody } : { ok: false, status: 503, error: `${POSTING_WORKER} (the posting worker) is not online.` };
+  }
+
+  if (opts.requestedId !== undefined && opts.requestedId !== null && String(opts.requestedId) !== "") {
+    const wanted = posting.find((w) => String(w.id) === String(opts.requestedId));
+    if (!wanted) return { ok: false, status: 400, error: "That worker is not a posting worker." };
+    if (!isOnline(wanted, now)) return { ok: false, status: 503, error: `${wanted.worker_name ?? "That worker"} is not online.` };
+    return { ok: true, worker: wanted };
+  }
+
+  const pick = woody ?? sorted[0];
+  return pick ? { ok: true, worker: pick } : { ok: false, status: 503, error: `${POSTING_WORKER} (the posting worker) is not online.` };
+}

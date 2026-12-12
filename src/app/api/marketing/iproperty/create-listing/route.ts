@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { INTAKE_WORKER } from "@/lib/workerRoles";
+import { choosePostingWorker } from "@/lib/workerRoles";
 
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
@@ -51,26 +51,10 @@ export async function POST(request: Request) {
     |--------------------------------------------------------------------------
     */
 
-    const {
-      data: worker,
-      error: workerError,
-    } = await supabase
+    const { data: workerRows, error: workerError } = await supabase
       .from("desktop_workers")
-      .select(
-        "id, worker_name, status, last_seen"
-      )
-      .eq(
-        "status",
-        "online"
-      ).neq("worker_name", INTAKE_WORKER)
-      .order(
-        "last_seen",
-        {
-          ascending: false,
-        }
-      )
-      .limit(1)
-      .maybeSingle();
+      .select("id, worker_name, status, last_seen");
+    const choice = choosePostingWorker(workerRows ?? [], Date.now(), { onlyDefault: true });
 
     if (workerError) {
       console.error(
@@ -88,16 +72,10 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!worker) {
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            "Woody (the posting worker) is not online.",
-        },
-        { status: 503 }
-      );
+    if (!choice.ok) {
+      return NextResponse.json({ success: false, error: choice.error }, { status: choice.status });
     }
+    const worker = choice.worker;
 
     console.log(
       "MIB Desktop worker selected:",

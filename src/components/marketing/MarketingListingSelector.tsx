@@ -20,6 +20,9 @@ type Props = {
   facebookGroups: FacebookGroup[];
 };
 
+/** Kept outside the component so the component stays pure. */
+const clock = () => Date.now();
+
 export default function MarketingListingSelector({
   listings,
   facebookGroups,
@@ -437,6 +440,32 @@ export default function MarketingListingSelector({
     };
   }, []);
 
+  /* WHO POSTS: Woody, or a second Facebook account worker such as Pecker */
+  const [posters, setPosters] = useState<{ id: string; name: string; online: boolean }[]>([]);
+  const [posterId, setPosterId] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    supabase
+      .from("desktop_workers")
+      .select("id, worker_name, status, last_seen")
+      .then(({ data }) => {
+        if (!alive || !data) return;
+        const t = clock();
+        const rows = data
+          .filter((w) => (w.worker_name ?? "").toLowerCase() !== "becky")
+          .map((w) => {
+            const seen = w.last_seen ? Date.parse(w.last_seen) : NaN;
+            return { id: String(w.id), name: w.worker_name ?? "Worker", online: Number.isFinite(seen) ? t - seen <= 90_000 : w.status === "online" };
+          })
+          .sort((a, b) => Number(b.name === "Woody") - Number(a.name === "Woody") || a.name.localeCompare(b.name));
+        setPosters(rows);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const applySavedList = (list: GroupList) => {
     const { ids, skipped } = applyList(list, facebookGroups.map((g) => g.id));
     setSelectedGroupIds(ids);
@@ -728,6 +757,8 @@ export default function MarketingListingSelector({
           ? {
               listingId:
                 selectedListing.id,
+
+              workerId: posterId || undefined,
 
               groupUrls:
                 selectedGroups.map(
@@ -1747,6 +1778,26 @@ export default function MarketingListingSelector({
                         The selected time is treated as Malaysia local time (UTC+8).
                       </p>
 
+                    </div>
+                  )}
+
+                  {posters.length > 1 && (
+                    <div className="mt-4">
+                      <label className="block text-sm font-semibold text-gray-800 mb-1">Post as</label>
+                      <select
+                        value={posterId}
+                        onChange={(e) => setPosterId(e.target.value)}
+                        disabled={posting}
+                        className="border rounded-lg px-4 py-3 text-black bg-white w-full sm:w-auto"
+                      >
+                        <option value="">Automatic (Woody)</option>
+                        {posters.map((p) => (
+                          <option key={p.id} value={p.id} disabled={!p.online}>
+                            {p.name}{p.online ? "" : " (offline)"}
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-xs text-gray-500 mt-1">Each worker posts from its own Facebook account.</p>
                     </div>
                   )}
 

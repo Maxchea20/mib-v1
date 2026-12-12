@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { INTAKE_WORKER } from "@/lib/workerRoles";
+import { choosePostingWorker } from "@/lib/workerRoles";
 
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/apiAuth";
@@ -150,13 +150,10 @@ export async function POST(request: Request) {
       dry_run: body?.dryRun === true,
     };
 
-    const { data: worker, error: workerError } = await supabase
+    const { data: workerRows, error: workerError } = await supabase
       .from("desktop_workers")
-      .select("id, worker_name")
-      .eq("status", "online").neq("worker_name", INTAKE_WORKER)
-      .order("last_seen", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .select("id, worker_name, status, last_seen");
+    const choice = choosePostingWorker(workerRows ?? [], Date.now(), { onlyDefault: true });
 
     if (workerError) {
       console.error("Desktop worker lookup error:", workerError);
@@ -166,12 +163,10 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!worker) {
-      return NextResponse.json(
-        { success: false, error: "Woody (the posting worker) is not online." },
-        { status: 503 }
-      );
+    if (!choice.ok) {
+      return NextResponse.json({ success: false, error: choice.error }, { status: choice.status });
     }
+    const worker = choice.worker;
 
     const { data: job, error: jobError } = await supabase
       .from("desktop_jobs")
