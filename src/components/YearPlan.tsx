@@ -163,7 +163,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 rounded-3xl p-4 text-[#f6efe2] sm:p-6" style={{ background: "#0a1020" }}>
+    <div className="mx-auto max-w-xl space-y-4 rounded-3xl p-4 text-[#f6efe2] sm:p-6 lg:max-w-6xl lg:p-8" style={{ background: "#0a1020" }}>
       <style>{`
         @keyframes yp-pop{from{opacity:0;transform:scale(.35) rotate(-20deg)}to{opacity:1;transform:none}}
         @keyframes yp-grow{from{width:0}}
@@ -173,17 +173,21 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
       `}</style>
       <canvas ref={cv} className="pointer-events-none fixed inset-0 z-50" />
 
-      <div>
+      {/* Phone: one column. Desktop: the wheel and this month stay on the left, the work sits on the right. */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,430px)_minmax(0,1fr)] lg:items-start lg:gap-8">
+      <div className="contents lg:flex lg:flex-col lg:gap-4">
+
+      <div className="order-1 lg:order-none">
         <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">MIB / Marketing</p>
         <h1 className="bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] bg-clip-text text-4xl font-extrabold text-transparent">Year plan</h1>
         <p className="text-[#c8c1b3]">Ride the hot months. Rest in the cold ones. Tap any month.</p>
       </div>
 
-      <div style={{ background: "radial-gradient(70% 60% at 50% 45%,#2b1f45 0%,rgba(10,16,32,0) 70%)" }}>
+      <div className="order-2 lg:order-none" style={{ background: "radial-gradient(70% 60% at 50% 45%,#2b1f45 0%,rgba(10,16,32,0) 70%)" }}>
         <Wheel sel={sel} onPick={setSel} />
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="order-3 lg:order-none flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible">
         {MONTHS.map((m, i) => (
           <button
             key={m}
@@ -197,7 +201,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
         ))}
       </div>
 
-      <div className="rounded-2xl border border-white/15 p-4" style={{ background: HERO_BG[level.key] }}>
+      <div className="order-4 lg:order-none rounded-2xl border border-white/15 p-4" style={{ background: HERO_BG[level.key] }}>
         <p className="text-[10px] uppercase tracking-[0.16em] text-white/70">{sel === now.getMonth() ? "Right now · " : ""}{MONTHS_FULL[sel]}</p>
         <div className="flex items-end justify-between gap-3">
           <div>
@@ -220,7 +224,35 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
         </div>
       </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-7 lg:order-none">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏳ Next hot season</p>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px] text-[#9aa6c2]">
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">{MONTHS[hot.month]} heats up<b className="block text-2xl text-[#f6efe2]">{hot.days}</b>days</div>
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Biggest: {hotTop[0]}<b className="block text-2xl text-[#f6efe2]">{hotTop[1]}</b>in {MONTHS[hot.month]}</div>
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Factory sale peak<b className="block text-2xl text-[#f6efe2]">{MONTHS[facPeak]}</b>index {facFull[facPeak]}</div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-9 lg:order-none">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Coming up</p>
+        {[1, 2, 3].map((k) => {
+          const m = (sel + k) % 12;
+          return (
+            <div key={k} className="flex items-center gap-3 border-t border-[#26345a] py-2.5 first:border-t-0">
+              <div className="w-8 text-center text-2xl">{MONTH_EMOJI[m]}</div>
+              <div>
+                <b>{MONTHS_FULL[m]}</b> <span className="text-[#9aa6c2]">· {HEAT[m]}</span>
+                <div className="text-xs text-[#9aa6c2]">{ranked(m).slice(0, 2).map((x) => x[0]).join(" · ")}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      </div>
+
+      <div className="contents lg:flex lg:flex-col lg:gap-4">
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-5 lg:order-none">
         <div className="flex items-center justify-between">
           <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Missions this month</p>
           <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">{doneCount === missions.length ? "🎉 All done" : `${doneCount} of ${missions.length} done`}</p>
@@ -249,7 +281,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
         </div>
       </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-6 lg:order-none">
         <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏠 Your listings in {MONTHS_FULL[sel]}</p>
         {listings.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">No available listings yet. <Link href="/listings/new" className="text-[#ffd27a] underline">Add one</Link></p>}
         {pushNow.length > 0 && (
@@ -270,16 +302,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
         {listings.length > 0 && pushNow.length === 0 && prepare.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">All your listings are in a steady season this month.</p>}
       </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
-        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏳ Next hot season</p>
-        <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px] text-[#9aa6c2]">
-          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">{MONTHS[hot.month]} heats up<b className="block text-2xl text-[#f6efe2]">{hot.days}</b>days</div>
-          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Biggest: {hotTop[0]}<b className="block text-2xl text-[#f6efe2]">{hotTop[1]}</b>in {MONTHS[hot.month]}</div>
-          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Factory sale peak<b className="block text-2xl text-[#f6efe2]">{MONTHS[facPeak]}</b>index {facFull[facPeak]}</div>
-        </div>
-      </div>
-
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-8 lg:order-none">
         <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏁 Heat race · {MONTHS_FULL[sel]}</p>
         {ranked(sel).map(([n, v]) => (
           <div key={`${sel}-${n}`} className="mt-2.5 text-xs">
@@ -295,24 +318,10 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
           </div>
         ))}
       </div>
-
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
-        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Coming up</p>
-        {[1, 2, 3].map((k) => {
-          const m = (sel + k) % 12;
-          return (
-            <div key={k} className="flex items-center gap-3 border-t border-[#26345a] py-2.5 first:border-t-0">
-              <div className="w-8 text-center text-2xl">{MONTH_EMOJI[m]}</div>
-              <div>
-                <b>{MONTHS_FULL[m]}</b> <span className="text-[#9aa6c2]">· {HEAT[m]}</span>
-                <div className="text-xs text-[#9aa6c2]">{ranked(m).slice(0, 2).map((x) => x[0]).join(" · ")}</div>
-              </div>
-            </div>
-          );
-        })}
+      </div>
       </div>
 
-      <p className="text-center text-[11px] text-[#9aa6c2]">
+      <p className="text-center text-[11px] text-[#9aa6c2] lg:mt-6">
         100 = a normal month. Google searches across Malaysia, last five years. Mission ticks are saved on this device only.
       </p>
     </div>
