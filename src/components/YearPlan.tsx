@@ -1,10 +1,24 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CATEGORIES, HEAT, MONTHS, MONTHS_FULL, MONTH_EMOJI,
-  colorOf, levelOf, missionsFor, nextHot, pushAndEase, ranked,
+  colorOf, levelOf, missionsFor, nextHot, pushAndEase, ranked, seasonFit,
 } from "@/lib/yearPlan";
+
+export type PlanListingRow = {
+  id: number;
+  title: string;
+  category: string | null;
+  purpose: string | null;
+  price: number | null;
+  isPublic: boolean;
+  place: string | null;
+  property_type: string | null;
+  property_sub_type: string | null;
+  land_type: string | null;
+};
 
 const HERO_BG: Record<string, string> = {
   hot: "linear-gradient(135deg,#0f3a2a,#1c5a2a)",
@@ -21,6 +35,22 @@ function subscribeTicks(cb: () => void) {
   return () => window.removeEventListener("yp-ticks", cb);
 }
 const storeKey = (m: number) => `mib-year-plan-${new Date().getFullYear()}-${m}`;
+
+function ListingRow({ l, fit }: { l: PlanListingRow; fit: ReturnType<typeof seasonFit> }) {
+  return (
+    <Link href={`/listings/${l.id}`} className="mt-2 flex items-center gap-3 rounded-xl bg-[#18233f] px-3 py-2.5">
+      <span className="grid h-9 w-9 flex-none place-items-center rounded-lg text-xs font-extrabold text-[#0a1020]" style={{ background: colorOf(fit.score) }}>{fit.score}</span>
+      <span className="min-w-0 flex-1">
+        <b className="block truncate text-sm">{l.title}</b>
+        <small className="block truncate text-[11px] text-[#9aa6c2]">
+          {fit.category}{l.place ? ` · ${l.place}` : ""}
+          {fit.score <= 92 && fit.monthsToBest > 0 ? ` · best in ${MONTHS[fit.bestMonth]} (${fit.bestScore})` : ""}
+        </small>
+      </span>
+      <span className="flex-none text-[#9aa6c2]">›</span>
+    </Link>
+  );
+}
 
 function Wheel({ sel, onPick }: { sel: number; onPick: (i: number) => void }) {
   const L = levelOf(HEAT[sel]);
@@ -92,9 +122,9 @@ function launchConfetti(c: HTMLCanvasElement, sparks: Spark[], prevRaf: number, 
   return id;
 }
 
-export default function YearPlan() {
+export default function YearPlan({ listings, initialMonth }: { listings: PlanListingRow[]; initialMonth: number | null }) {
   const [now] = useState(() => new Date());
-  const [sel, setSel] = useState(now.getMonth());
+  const [sel, setSel] = useState(initialMonth ?? now.getMonth());
   const cv = useRef<HTMLCanvasElement>(null);
   const sparks = useRef<Spark[]>([]);
   const raf = useRef(0);
@@ -107,6 +137,9 @@ export default function YearPlan() {
   const { push, ease } = pushAndEase(sel);
   const missions = missionsFor(sel);
   const doneCount = missions.filter((_, i) => done[i]).length;
+  const fits = listings.map((l) => ({ l, fit: seasonFit(l, sel) }));
+  const pushNow = fits.filter((x) => x.fit.score >= 101).sort((a, b) => b.fit.score - a.fit.score);
+  const prepare = fits.filter((x) => x.fit.score <= 92).sort((a, b) => a.fit.monthsToBest - b.fit.monthsToBest);
   const hot = nextHot(now);
   const hotTop = ranked(hot.month)[0];
   const facFull = CATEGORIES["Factory sales"];
@@ -197,21 +230,44 @@ export default function YearPlan() {
         </div>
         <div className="mt-2">
           {missions.map((m, i) => (
+            <div key={i} className="flex items-center gap-2 border-t border-[#26345a] first:border-t-0">
             <button
-              key={i}
               role="checkbox"
               aria-checked={!!done[i]}
               onClick={(e) => toggle(i, e.currentTarget.querySelector("span") as HTMLElement)}
-              className="flex w-full items-center gap-3 border-t border-[#26345a] py-3 text-left first:border-t-0"
+              className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
             >
               <span className={`grid h-6 w-6 flex-none place-items-center rounded-lg border-2 text-sm font-extrabold transition ${done[i] ? "scale-110 border-[#22c55e] bg-[#22c55e] text-white" : "border-[#4b5b82] text-transparent"}`}>✓</span>
-              <span>
+              <span className="min-w-0 flex-1">
                 <b className={`block text-sm ${done[i] ? "text-[#9aa6c2] line-through" : ""}`}>{m.title}</b>
                 {m.hint && <small className="text-[11px] text-[#9aa6c2]">{m.hint}</small>}
               </span>
             </button>
+            <Link href={m.href} className="flex-none rounded-full border border-[#4b5b82] px-3 py-1 text-[11px] font-semibold text-[#ffd27a]">Go →</Link>
+            </div>
           ))}
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏠 Your listings in {MONTHS_FULL[sel]}</p>
+        {listings.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">No available listings yet. <Link href="/listings/new" className="text-[#ffd27a] underline">Add one</Link></p>}
+        {pushNow.length > 0 && (
+          <>
+            <p className="mt-3 text-[10px] uppercase tracking-widest text-[#86efac]">Push now · {pushNow.length}</p>
+            {pushNow.slice(0, 6).map((x) => <ListingRow key={x.l.id} l={x.l} fit={x.fit} />)}
+            {pushNow.length > 6 && <p className="mt-1 text-xs text-[#9aa6c2]">+ {pushNow.length - 6} more</p>}
+            <Link href="/marketing/today" className="mt-3 inline-block rounded-full bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] px-4 py-2 text-xs font-bold text-[#111]">Share today&apos;s pick →</Link>
+          </>
+        )}
+        {prepare.length > 0 && (
+          <>
+            <p className="mt-4 text-[10px] uppercase tracking-widest text-[#fca5a5]">Quiet now, get ready · {prepare.length}</p>
+            {prepare.slice(0, 5).map((x) => <ListingRow key={x.l.id} l={x.l} fit={x.fit} />)}
+            {prepare.length > 5 && <p className="mt-1 text-xs text-[#9aa6c2]">+ {prepare.length - 5} more</p>}
+          </>
+        )}
+        {listings.length > 0 && pushNow.length === 0 && prepare.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">All your listings are in a steady season this month.</p>}
       </div>
 
       <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">

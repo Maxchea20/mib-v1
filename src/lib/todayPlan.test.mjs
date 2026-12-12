@@ -105,3 +105,11 @@ test("agoText", () => {
   assert.equal(agoText(1), "yesterday");
   assert.equal(agoText(12), "12 days ago");
 });
+
+test("in-season listings get a boost with a reason; cool ones are not penalised", () => {
+  const history = [H(1, "instagram", 20), H(2, "instagram", 20)];
+  const r = rankListings([L(1, { seasonScore: 90, seasonCategory: "Rentals" }), L(2, { seasonScore: 110, seasonCategory: "Factory sales" })], history, NOW);
+  assert.equal(r[0].listing.id, 2);
+  assert.ok(r[0].reasons.some((x) => x.kind === "season" && x.text.includes("Factory sales")));
+  assert.equal(r[1].reasons.some((x) => x.kind === "season"), false);
+});

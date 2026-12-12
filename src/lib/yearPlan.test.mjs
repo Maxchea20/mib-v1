@@ -27,3 +27,33 @@ test("nextHot wraps into next year", () => {
 test("five missions", () => {
   assert.equal(missionsFor(11).length, 5);
 });
+
+import { trendCategoryFor, seasonFit, seasonBoost, myMonth } from "./yearPlan.ts";
+
+test("listings map to the right trend row", () => {
+  assert.equal(trendCategoryFor({ category: "Residential", purpose: "For Sale" }), "Houses and land");
+  assert.equal(trendCategoryFor({ category: "Residential", purpose: "For Rent" }), "Rentals");
+  assert.equal(trendCategoryFor({ category: "Industrial", purpose: "For Sale" }), "Factory sales");
+  assert.equal(trendCategoryFor({ category: "Industrial", purpose: "For Rent" }), "Factory rentals");
+  assert.equal(trendCategoryFor({ category: "Industrial", property_sub_type: "Industrial Land" }), "Industrial land");
+  assert.equal(trendCategoryFor({ category: "Commercial", purpose: "For Rent", property_sub_type: "Office" }), "Offices");
+  assert.equal(trendCategoryFor({ category: "Commercial", purpose: "For Rent", property_sub_type: "Shop" }), "Shop rentals");
+  assert.equal(trendCategoryFor({ category: "Commercial", purpose: "For Sale" }), "Commercial property");
+  assert.equal(trendCategoryFor({ category: "Land", land_type: "Industrial" }), "Industrial land");
+  assert.equal(trendCategoryFor({ category: "Land", land_type: "Agricultural" }), "Houses and land");
+  assert.equal(trendCategoryFor({}), "Houses and land");
+});
+test("seasonFit finds the best month", () => {
+  const f = seasonFit({ category: "Industrial", purpose: "For Sale" }, 0); // Jan 77, peak May 121
+  assert.equal(f.score, 77);
+  assert.equal(f.level, "cool");
+  assert.equal(f.bestMonth, 4);
+  assert.equal(f.monthsToBest, 4);
+  assert.equal(seasonFit({ category: "Industrial", purpose: "For Sale" }, 4).monthsToBest, 0);
+});
+test("seasonBoost and myMonth", () => {
+  assert.equal(seasonBoost(110), 20);
+  assert.equal(seasonBoost(102), 8);
+  assert.equal(seasonBoost(95), 0);
+  assert.equal(myMonth(Date.UTC(2026, 11, 31, 17, 0)), 0); // 01:00 on 1 Jan in Malaysia
+});

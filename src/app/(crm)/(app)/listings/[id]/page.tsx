@@ -14,6 +14,10 @@ import AIDesignTab from "@/components/ai/AIDesignTab";
 import QuickVideoTab from "@/components/ai/QuickVideoTab";
 import PublicToggle from "@/components/listings/PublicToggle";
 import ShareKit from "@/components/listings/ShareKit";
+import { MONTHS_FULL, colorOf, levelOf, myMonth, seasonFit } from "@/lib/yearPlan";
+
+/** Kept outside the page so the page itself stays pure. */
+const clock = () => Date.now();
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -75,6 +79,26 @@ export default async function ListingProfilePage({ params }: Props) {
               <span><strong>Purpose:</strong> {listing.purpose || "-"}</span>
               <span><strong>Listing Agent:</strong> {listing.listing_agent || "-"}</span>
             </div>
+            {(() => {
+              const nowMonth = myMonth(clock());
+              const fit = seasonFit(listing, nowMonth);
+              const lv = levelOf(fit.score);
+              return (
+                <Link
+                  href={`/year-plan?m=${nowMonth}`}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-800"
+                >
+                  <span className="rounded-full px-2.5 py-0.5 text-xs font-bold text-stone-900" style={{ background: colorOf(fit.score) }}>
+                    {lv.label} {fit.score}
+                  </span>
+                  <span>
+                    {fit.category} in {MONTHS_FULL[nowMonth]}: {lv.blurb}
+                    {fit.monthsToBest > 0 ? ` Best month: ${MONTHS_FULL[fit.bestMonth]} (${fit.bestScore}).` : " This is its best month."}
+                  </span>
+                  <span className="ml-auto text-xs font-semibold text-stone-600">Year plan →</span>
+                </Link>
+              );
+            })()}
             <PublicToggle
               id={listing.id}
               isPublic={listing.is_public === true}

@@ -1,4 +1,5 @@
 import { isLiveOnWebsite, type ShareListing } from "./shareKit";
+import { seasonBoost } from "./yearPlan";
 
 /*
 |--------------------------------------------------------------------------
@@ -36,9 +37,12 @@ export type PlanListing = ShareListing & {
   photoCount: number;
   /** How many buyers in MIB match this listing (match score 60 or more). */
   matches: number;
+  /** Trend heat of this listing's property type this month (see yearPlan.ts). Optional. */
+  seasonScore?: number;
+  seasonCategory?: string;
 };
 
-export type Reason = { kind: "never" | "stale" | "new" | "buyers" | "cooldown"; text: string };
+export type Reason = { kind: "never" | "stale" | "new" | "buyers" | "season" | "cooldown"; text: string };
 
 export type Ranked<T extends PlanListing = PlanListing> = {
   listing: T;
@@ -118,6 +122,11 @@ export function rankListings<T extends PlanListing>(listings: T[], history: Shar
     if (listing.matches > 0) {
       score += Math.min(listing.matches, 5) * 4;
       reasons.push({ kind: "buyers", text: `Matches ${listing.matches} buyer${listing.matches === 1 ? "" : "s"}` });
+    }
+
+    if (listing.seasonScore !== undefined && seasonBoost(listing.seasonScore) > 0) {
+      score += seasonBoost(listing.seasonScore);
+      reasons.push({ kind: "season", text: `In season: ${listing.seasonCategory ?? "this type"} is ${listing.seasonScore >= 104 ? "hot" : "warm"} now` });
     }
 
     if (cooling) {
