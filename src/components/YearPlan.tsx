@@ -1,10 +1,25 @@
 "use client";
 
+import Link from "next/link";
+import { readTicks, subscribeTicks, writeTicks } from "@/lib/yearPlanTicks";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   CATEGORIES, HEAT, MONTHS, MONTHS_FULL, MONTH_EMOJI,
-  colorOf, levelOf, missionsFor, nextHot, pushAndEase, ranked,
+  colorOf, levelOf, missionsFor, nextHot, pushAndEase, ranked, seasonFit,
 } from "@/lib/yearPlan";
+
+export type PlanListingRow = {
+  id: number;
+  title: string;
+  category: string | null;
+  purpose: string | null;
+  price: number | null;
+  isPublic: boolean;
+  place: string | null;
+  property_type: string | null;
+  property_sub_type: string | null;
+  land_type: string | null;
+};
 
 const HERO_BG: Record<string, string> = {
   hot: "linear-gradient(135deg,#0f3a2a,#1c5a2a)",
@@ -13,14 +28,22 @@ const HERO_BG: Record<string, string> = {
   cool: "linear-gradient(135deg,#142a44,#1e3a5a)",
 };
 
-function readTicks(m: number): string {
-  try { return localStorage.getItem(storeKey(m)) || "{}"; } catch { return "{}"; }
+
+function ListingRow({ l, fit }: { l: PlanListingRow; fit: ReturnType<typeof seasonFit> }) {
+  return (
+    <Link href={`/listings/${l.id}`} className="mt-2 flex items-center gap-3 rounded-xl bg-[#18233f] px-3 py-2.5">
+      <span className="grid h-9 w-9 flex-none place-items-center rounded-lg text-xs font-extrabold text-[#0a1020]" style={{ background: colorOf(fit.score) }}>{fit.score}</span>
+      <span className="min-w-0 flex-1">
+        <b className="block truncate text-sm">{l.title}</b>
+        <small className="block truncate text-[11px] text-[#9aa6c2]">
+          {fit.category}{l.place ? ` · ${l.place}` : ""}
+          {fit.score <= 92 && fit.monthsToBest > 0 ? ` · best in ${MONTHS[fit.bestMonth]} (${fit.bestScore})` : ""}
+        </small>
+      </span>
+      <span className="flex-none text-[#9aa6c2]">›</span>
+    </Link>
+  );
 }
-function subscribeTicks(cb: () => void) {
-  window.addEventListener("yp-ticks", cb);
-  return () => window.removeEventListener("yp-ticks", cb);
-}
-const storeKey = (m: number) => `mib-year-plan-${new Date().getFullYear()}-${m}`;
 
 function Wheel({ sel, onPick }: { sel: number; onPick: (i: number) => void }) {
   const L = levelOf(HEAT[sel]);
@@ -92,9 +115,9 @@ function launchConfetti(c: HTMLCanvasElement, sparks: Spark[], prevRaf: number, 
   return id;
 }
 
-export default function YearPlan() {
+export default function YearPlan({ listings, initialMonth }: { listings: PlanListingRow[]; initialMonth: number | null }) {
   const [now] = useState(() => new Date());
-  const [sel, setSel] = useState(now.getMonth());
+  const [sel, setSel] = useState(initialMonth ?? now.getMonth());
   const cv = useRef<HTMLCanvasElement>(null);
   const sparks = useRef<Spark[]>([]);
   const raf = useRef(0);
@@ -107,6 +130,9 @@ export default function YearPlan() {
   const { push, ease } = pushAndEase(sel);
   const missions = missionsFor(sel);
   const doneCount = missions.filter((_, i) => done[i]).length;
+  const fits = listings.map((l) => ({ l, fit: seasonFit(l, sel) }));
+  const pushNow = fits.filter((x) => x.fit.score >= 101).sort((a, b) => b.fit.score - a.fit.score);
+  const prepare = fits.filter((x) => x.fit.score <= 92).sort((a, b) => a.fit.monthsToBest - b.fit.monthsToBest);
   const hot = nextHot(now);
   const hotTop = ranked(hot.month)[0];
   const facFull = CATEGORIES["Factory sales"];
@@ -120,8 +146,7 @@ export default function YearPlan() {
 
   function toggle(i: number, el: HTMLElement) {
     const next = { ...done, [i]: !done[i] };
-    try { localStorage.setItem(storeKey(sel), JSON.stringify(next)); } catch {}
-    window.dispatchEvent(new Event("yp-ticks"));
+    writeTicks(sel, next);
     if (next[i]) {
       const r = el.getBoundingClientRect();
       const all = missions.every((_, k) => next[k]);
@@ -130,7 +155,7 @@ export default function YearPlan() {
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-4 rounded-3xl p-4 text-[#f6efe2] sm:p-6" style={{ background: "#0a1020" }}>
+    <div className="mx-auto max-w-xl space-y-4 rounded-3xl p-4 text-[#f6efe2] sm:p-6 lg:max-w-6xl lg:p-8" style={{ background: "#0a1020" }}>
       <style>{`
         @keyframes yp-pop{from{opacity:0;transform:scale(.35) rotate(-20deg)}to{opacity:1;transform:none}}
         @keyframes yp-grow{from{width:0}}
@@ -140,17 +165,21 @@ export default function YearPlan() {
       `}</style>
       <canvas ref={cv} className="pointer-events-none fixed inset-0 z-50" />
 
-      <div>
+      {/* Phone: one column. Desktop: the wheel and this month stay on the left, the work sits on the right. */}
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,430px)_minmax(0,1fr)] lg:items-start lg:gap-8">
+      <div className="contents lg:flex lg:flex-col lg:gap-4">
+
+      <div className="order-1 lg:order-none">
         <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">MIB / Marketing</p>
         <h1 className="bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] bg-clip-text text-4xl font-extrabold text-transparent">Year plan</h1>
         <p className="text-[#c8c1b3]">Ride the hot months. Rest in the cold ones. Tap any month.</p>
       </div>
 
-      <div style={{ background: "radial-gradient(70% 60% at 50% 45%,#2b1f45 0%,rgba(10,16,32,0) 70%)" }}>
+      <div className="order-2 lg:order-none" style={{ background: "radial-gradient(70% 60% at 50% 45%,#2b1f45 0%,rgba(10,16,32,0) 70%)" }}>
         <Wheel sel={sel} onPick={setSel} />
       </div>
 
-      <div className="flex gap-1.5 overflow-x-auto pb-1">
+      <div className="order-3 lg:order-none flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-wrap lg:overflow-visible">
         {MONTHS.map((m, i) => (
           <button
             key={m}
@@ -164,7 +193,7 @@ export default function YearPlan() {
         ))}
       </div>
 
-      <div className="rounded-2xl border border-white/15 p-4" style={{ background: HERO_BG[level.key] }}>
+      <div className="order-4 lg:order-none rounded-2xl border border-white/15 p-4" style={{ background: HERO_BG[level.key] }}>
         <p className="text-[10px] uppercase tracking-[0.16em] text-white/70">{sel === now.getMonth() ? "Right now · " : ""}{MONTHS_FULL[sel]}</p>
         <div className="flex items-end justify-between gap-3">
           <div>
@@ -187,7 +216,35 @@ export default function YearPlan() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-7 lg:order-none">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏳ Next hot season</p>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px] text-[#9aa6c2]">
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">{MONTHS[hot.month]} heats up<b className="block text-2xl text-[#f6efe2]">{hot.days}</b>days</div>
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Biggest: {hotTop[0]}<b className="block text-2xl text-[#f6efe2]">{hotTop[1]}</b>in {MONTHS[hot.month]}</div>
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Factory sale peak<b className="block text-2xl text-[#f6efe2]">{MONTHS[facPeak]}</b>index {facFull[facPeak]}</div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-9 lg:order-none">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Coming up</p>
+        {[1, 2, 3].map((k) => {
+          const m = (sel + k) % 12;
+          return (
+            <div key={k} className="flex items-center gap-3 border-t border-[#26345a] py-2.5 first:border-t-0">
+              <div className="w-8 text-center text-2xl">{MONTH_EMOJI[m]}</div>
+              <div>
+                <b>{MONTHS_FULL[m]}</b> <span className="text-[#9aa6c2]">· {HEAT[m]}</span>
+                <div className="text-xs text-[#9aa6c2]">{ranked(m).slice(0, 2).map((x) => x[0]).join(" · ")}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      </div>
+
+      <div className="contents lg:flex lg:flex-col lg:gap-4">
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-5 lg:order-none">
         <div className="flex items-center justify-between">
           <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Missions this month</p>
           <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">{doneCount === missions.length ? "🎉 All done" : `${doneCount} of ${missions.length} done`}</p>
@@ -197,33 +254,47 @@ export default function YearPlan() {
         </div>
         <div className="mt-2">
           {missions.map((m, i) => (
+            <div key={i} className="flex items-center gap-2 border-t border-[#26345a] first:border-t-0">
             <button
-              key={i}
               role="checkbox"
               aria-checked={!!done[i]}
               onClick={(e) => toggle(i, e.currentTarget.querySelector("span") as HTMLElement)}
-              className="flex w-full items-center gap-3 border-t border-[#26345a] py-3 text-left first:border-t-0"
+              className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
             >
               <span className={`grid h-6 w-6 flex-none place-items-center rounded-lg border-2 text-sm font-extrabold transition ${done[i] ? "scale-110 border-[#22c55e] bg-[#22c55e] text-white" : "border-[#4b5b82] text-transparent"}`}>✓</span>
-              <span>
+              <span className="min-w-0 flex-1">
                 <b className={`block text-sm ${done[i] ? "text-[#9aa6c2] line-through" : ""}`}>{m.title}</b>
                 {m.hint && <small className="text-[11px] text-[#9aa6c2]">{m.hint}</small>}
               </span>
             </button>
+            <Link href={m.href} className="flex-none rounded-full border border-[#4b5b82] px-3 py-1 text-[11px] font-semibold text-[#ffd27a]">Go →</Link>
+            </div>
           ))}
         </div>
       </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
-        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏳ Next hot season</p>
-        <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px] text-[#9aa6c2]">
-          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">{MONTHS[hot.month]} heats up<b className="block text-2xl text-[#f6efe2]">{hot.days}</b>days</div>
-          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Biggest: {hotTop[0]}<b className="block text-2xl text-[#f6efe2]">{hotTop[1]}</b>in {MONTHS[hot.month]}</div>
-          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Factory sale peak<b className="block text-2xl text-[#f6efe2]">{MONTHS[facPeak]}</b>index {facFull[facPeak]}</div>
-        </div>
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-6 lg:order-none">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏠 Your listings in {MONTHS_FULL[sel]}</p>
+        {listings.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">No available listings yet. <Link href="/listings/new" className="text-[#ffd27a] underline">Add one</Link></p>}
+        {pushNow.length > 0 && (
+          <>
+            <p className="mt-3 text-[10px] uppercase tracking-widest text-[#86efac]">Push now · {pushNow.length}</p>
+            {pushNow.slice(0, 6).map((x) => <ListingRow key={x.l.id} l={x.l} fit={x.fit} />)}
+            {pushNow.length > 6 && <p className="mt-1 text-xs text-[#9aa6c2]">+ {pushNow.length - 6} more</p>}
+            <Link href="/marketing/today" className="mt-3 inline-block rounded-full bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] px-4 py-2 text-xs font-bold text-[#111]">Share today&apos;s pick →</Link>
+          </>
+        )}
+        {prepare.length > 0 && (
+          <>
+            <p className="mt-4 text-[10px] uppercase tracking-widest text-[#fca5a5]">Quiet now, get ready · {prepare.length}</p>
+            {prepare.slice(0, 5).map((x) => <ListingRow key={x.l.id} l={x.l} fit={x.fit} />)}
+            {prepare.length > 5 && <p className="mt-1 text-xs text-[#9aa6c2]">+ {prepare.length - 5} more</p>}
+          </>
+        )}
+        {listings.length > 0 && pushNow.length === 0 && prepare.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">All your listings are in a steady season this month.</p>}
       </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-8 lg:order-none">
         <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏁 Heat race · {MONTHS_FULL[sel]}</p>
         {ranked(sel).map(([n, v]) => (
           <div key={`${sel}-${n}`} className="mt-2.5 text-xs">
@@ -239,24 +310,10 @@ export default function YearPlan() {
           </div>
         ))}
       </div>
-
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
-        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Coming up</p>
-        {[1, 2, 3].map((k) => {
-          const m = (sel + k) % 12;
-          return (
-            <div key={k} className="flex items-center gap-3 border-t border-[#26345a] py-2.5 first:border-t-0">
-              <div className="w-8 text-center text-2xl">{MONTH_EMOJI[m]}</div>
-              <div>
-                <b>{MONTHS_FULL[m]}</b> <span className="text-[#9aa6c2]">· {HEAT[m]}</span>
-                <div className="text-xs text-[#9aa6c2]">{ranked(m).slice(0, 2).map((x) => x[0]).join(" · ")}</div>
-              </div>
-            </div>
-          );
-        })}
+      </div>
       </div>
 
-      <p className="text-center text-[11px] text-[#9aa6c2]">
+      <p className="text-center text-[11px] text-[#9aa6c2] lg:mt-6">
         100 = a normal month. Google searches across Malaysia, last five years. Mission ticks are saved on this device only.
       </p>
     </div>

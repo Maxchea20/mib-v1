@@ -66,16 +66,81 @@ export function nextHot(from: Date): { month: number; days: number } {
 }
 
 /** Monthly checklist. Ticks are stored per month on this device. */
-export function missionsFor(month: number): { title: string; hint: string }[] {
+export function missionsFor(month: number): { title: string; hint: string; href: string }[] {
   const lead = pushAndEase(month).push[0][0].toLowerCase();
   return [
-    { title: `Post 5 listings about ${lead}`, hint: "Where the searches are this month" },
-    { title: "Check every listing has 10+ photos", hint: "Photos decide the click" },
-    { title: "Translate new listings to BM and 中文", hint: "" },
-    { title: "Clean up old Facebook posts", hint: "Delete the ones older than 14 days" },
+    { title: `Post 5 listings about ${lead}`, hint: "Where the searches are this month", href: "/marketing/today" },
+    { title: "Check every listing has 10+ photos", hint: "Photos decide the click", href: "/listings" },
+    { title: "Translate new listings to BM and 中文", hint: "", href: "/listings/translations" },
+    { title: "Clean up old Facebook posts", hint: "Delete the ones older than 14 days", href: "/marketing/old-posts" },
     {
       title: HEAT[month] >= 101 ? "Share your best listing on Instagram and TikTok" : "Add 3 new listings",
       hint: "Stock up for the hot months",
+      href: HEAT[month] >= 101 ? "/marketing/today" : "/listings/new",
     },
   ];
+}
+
+/* ------------------------------------------------------- listings x season */
+
+export type SeasonListing = {
+  category?: string | null;
+  purpose?: string | null;
+  property_type?: string | null;
+  property_sub_type?: string | null;
+  land_type?: string | null;
+};
+
+const has = (v: string | null | undefined, word: string) => (v ?? "").toLowerCase().includes(word);
+
+/** Which trend row (above) a listing belongs to. */
+export function trendCategoryFor(l: SeasonListing): string {
+  const rent = l.purpose === "For Rent";
+  const kind = `${l.property_sub_type ?? ""} ${l.property_type ?? ""} ${l.land_type ?? ""}`.toLowerCase();
+  if (l.category === "Industrial") {
+    if (kind.includes("land")) return "Industrial land";
+    return rent ? "Factory rentals" : "Factory sales";
+  }
+  if (l.category === "Commercial") {
+    if (rent) return kind.includes("office") ? "Offices" : "Shop rentals";
+    return "Commercial property";
+  }
+  if (l.category === "Land") {
+    if (has(l.land_type, "industr")) return "Industrial land";
+    if (has(l.land_type, "commerc")) return "Commercial property";
+    return "Houses and land";
+  }
+  return rent ? "Rentals" : "Houses and land";
+}
+
+export type SeasonFit = {
+  category: string;
+  score: number;
+  level: Level;
+  bestMonth: number;
+  bestScore: number;
+  /** Months from `month` until the best month (0 = it is the best month now). */
+  monthsToBest: number;
+};
+
+/** How well a listing suits a month, from its trend row. */
+export function seasonFit(l: SeasonListing, month: number): SeasonFit {
+  const category = trendCategoryFor(l);
+  const row = CATEGORIES[category];
+  const score = row[month];
+  const bestScore = Math.max(...row);
+  const bestMonth = row.indexOf(bestScore);
+  return { category, score, level: levelOf(score).key, bestMonth, bestScore, monthsToBest: (bestMonth - month + 12) % 12 };
+}
+
+/** Small ranking nudge used by the Today board: in-season listings come up first. */
+export function seasonBoost(score: number): number {
+  if (score >= 104) return 20;
+  if (score >= 101) return 8;
+  return 0;
+}
+
+/** Malaysia month (0-11) for a timestamp; Malaysia time is UTC+8 all year. */
+export function myMonth(now: number): number {
+  return new Date(now + 8 * 3_600_000).getUTCMonth();
 }

@@ -7,6 +7,7 @@ import { orderedPhotoUrls, type ShareListing, type SharePhoto } from "@/lib/shar
 import { thumbUrlFor } from "@/lib/photoSize";
 import TodayBoard, { type TodayListing } from "@/components/marketing/TodayBoard";
 import type { ShareEntry } from "@/lib/todayPlan";
+import { myMonth, seasonFit } from "@/lib/yearPlan";
 
 /*
 | MARKETING > TODAY
@@ -34,6 +35,7 @@ export default async function TodayPage() {
     const photos = Array.isArray(r.property_photos) ? r.property_photos : [];
     const urls = orderedPhotoUrls(r.category, photos);
     const matches = (buyers ?? []).reduce((n: number, b: unknown) => n + (calculateMatchScore(b, r).score >= 60 ? 1 : 0), 0);
+    const fit = seasonFit(r, myMonth(nowMs()));
     return {
       id: r.id,
       title: r.title ?? null,
@@ -56,6 +58,8 @@ export default async function TodayPage() {
       created_at: r.created_at ?? null,
       photoCount: urls.length,
       matches,
+      seasonScore: fit.score,
+      seasonCategory: fit.category,
       cover: urls[0] ? thumbUrlFor(urls[0]) ?? urls[0] : null,
     };
   });
@@ -67,9 +71,14 @@ export default async function TodayPage() {
           <p className="label-caption mb-1">MARKETING</p>
           <h1 className="text-2xl sm:text-3xl font-bold text-stone-900">Today</h1>
         </div>
+        <div className="flex flex-wrap gap-2">
+        <Link href="/year-plan" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">
+          See Year plan
+        </Link>
         <Link href="/marketing" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">
           Back to Marketing
         </Link>
+        </div>
       </div>
 
       <TodayBoard listings={listings} history={(log ?? []) as ShareEntry[]} historyReady={!logError} serverNow={nowMs()} />
