@@ -10,10 +10,10 @@ import { fmtRM, wantSummary, type Evaluated, type Rec } from "@/lib/cobrokeMatch
 */
 
 type Item = {
-  listing: { id: number; title: string; area: string | null; city: string | null; price: number | null; category: string | null; purpose: string | null; status: string | null; cover: string | null };
+  listing: { id: number; title: string; area: string | null; city: string | null; price: number | null; category: string | null; purpose: string | null; status: string | null; agent?: string | null; cover: string | null };
   evaluated: Evaluated;
 };
-type Results = { matches: Item[]; hidden: number };
+type Results = { matches: Item[]; hidden: number; coMatches?: Item[]; coHidden?: number };
 type Saved = { inquiry: string; requirements: Rec | null; results: Results | null };
 
 const KEY = "mib-cobroke-match";
@@ -72,7 +72,7 @@ export default function AICobrokeMatcher() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || "Failed to find matching listings.");
-      save({ inquiry: saved.inquiry, requirements, results: { matches: data.matches ?? [], hidden: data.hidden ?? 0 } });
+      save({ inquiry: saved.inquiry, requirements, results: { matches: data.matches ?? [], hidden: data.hidden ?? 0, coMatches: data.coMatches ?? [], coHidden: data.coHidden ?? 0 } });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
@@ -87,7 +87,66 @@ export default function AICobrokeMatcher() {
 
   const req = saved.requirements;
   const results = saved.results;
-  const shown = (results?.matches ?? []).filter((m) => (filter === "full" ? m.evaluated.percent === 100 : filter === "good" ? m.evaluated.percent >= 70 : true));
+  const keep = (items: Item[]) => items.filter((m) => (filter === "full" ? m.evaluated.percent === 100 : filter === "good" ? m.evaluated.percent >= 70 : true));
+  const mine = keep(results?.matches ?? []);
+  const theirs = keep(results?.coMatches ?? []);
+
+  const renderList = (list: Item[], emptyText: string) =>
+    list.length === 0 ? (
+      <div className="rounded-lg border bg-white p-6 text-center text-sm text-stone-600">{emptyText}</div>
+    ) : (
+            <div className="space-y-3">
+              {list.map(({ listing: l, evaluated: e }) => (
+                <article key={l.id} className="flex flex-col gap-4 rounded-lg border bg-white p-4 shadow-sm sm:flex-row">
+                  <div className="w-36 sm:w-44 sm:flex-none">
+                    {l.cover ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={l.cover} alt="" className="aspect-[4/3] w-full rounded-lg bg-stone-200 object-cover" />
+                    ) : (
+                      <div className="grid aspect-[4/3] w-full place-items-center rounded-lg bg-stone-100 text-xs text-stone-400">No photo</div>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-base font-bold leading-snug text-black">{l.title}</h3>
+                        <p className="text-sm text-stone-600">{[l.area, l.city].filter(Boolean).join(", ") || "No area"} · {l.status}{l.agent ? ` · Co-broke: ${l.agent}` : ""}</p>
+                      </div>
+                      <p className="text-lg font-bold text-green-700">{l.price ? fmtRM(Number(l.price)) : "-"}</p>
+                    </div>
+
+                    <div className="mt-2 flex items-center gap-2">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-stone-200">
+                        <div className={`h-full rounded-full ${e.percent >= 70 ? "bg-green-600" : e.percent >= 40 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${e.percent}%` }} />
+                      </div>
+                      <span className="text-xs font-semibold text-stone-700">{e.matched} of {e.total}</span>
+                    </div>
+
+                    <ul className="mt-2 divide-y divide-stone-100 text-sm">
+                      {e.rows.map((r) => (
+                        <li key={r.key} className="flex items-start gap-2 py-1.5">
+                          <span className={`grid h-5 w-5 flex-none place-items-center rounded-full text-xs font-bold ${ICON_STYLE[r.status]}`} aria-label={r.status}>{ICON[r.status]}</span>
+                          <span className="w-24 flex-none font-semibold text-stone-800 sm:w-28">{r.label}</span>
+                          <span className="min-w-0 flex-1 text-stone-600">
+                            <span className="block"><span className="text-stone-400">wants</span> {r.wanted}</span>
+                            <span className="block"><span className="text-stone-400">has</span>{" "}
+                            <span className={r.status === "no" ? "font-semibold text-red-600" : r.status === "match" ? "font-semibold text-green-700" : ""}>{r.have}</span></span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="mt-3 flex justify-end">
+                      <a href={`/listings/${l.id}`} target="_blank" rel="noopener noreferrer" className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+                        Open listing ↗
+                      </a>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+    );
+
   const category = req && typeof req.category === "string" ? req.category.toLowerCase() : "";
   const purpose = req && req.purpose === "buy" ? "for sale" : req && req.purpose === "rent" ? "for rent" : "";
 
@@ -142,9 +201,9 @@ export default function AICobrokeMatcher() {
           <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold text-black">
-                {results.matches.length} {category || "matching"} listing{results.matches.length === 1 ? "" : "s"} {purpose}
+                {results.matches.length + (results.coMatches?.length ?? 0)} {category || "matching"} listing{(results.matches.length + (results.coMatches?.length ?? 0)) === 1 ? "" : "s"} {purpose}
               </h2>
-              {results.hidden > 0 && <p className="text-xs text-stone-500">{results.hidden} other listing{results.hidden === 1 ? "" : "s"} hidden (different category{purpose ? " or purpose" : ""}).</p>}
+              {results.hidden + (results.coHidden ?? 0) > 0 && <p className="text-xs text-stone-500">{results.hidden + (results.coHidden ?? 0)} other listing{(results.hidden + (results.coHidden ?? 0)) === 1 ? "" : "s"} hidden (different category{purpose ? " or purpose" : ""}).</p>}
             </div>
             <div className="flex gap-1.5">
               {([["all", "All"], ["good", "70%+"], ["full", "Full match"]] as [Filter, string][]).map(([k, label]) => (
@@ -155,62 +214,11 @@ export default function AICobrokeMatcher() {
             </div>
           </div>
 
-          {shown.length === 0 ? (
-            <div className="rounded-lg border bg-white p-8 text-center text-stone-600">
-              {results.matches.length === 0 ? `No ${category || ""} listings for this inquiry yet.` : "Nothing at this level. Try “All”."}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {shown.map(({ listing: l, evaluated: e }) => (
-                <article key={l.id} className="flex flex-col gap-4 rounded-lg border bg-white p-4 shadow-sm sm:flex-row">
-                  <div className="w-36 sm:w-44 sm:flex-none">
-                    {l.cover ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={l.cover} alt="" className="aspect-[4/3] w-full rounded-lg bg-stone-200 object-cover" />
-                    ) : (
-                      <div className="grid aspect-[4/3] w-full place-items-center rounded-lg bg-stone-100 text-xs text-stone-400">No photo</div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="text-base font-bold leading-snug text-black">{l.title}</h3>
-                        <p className="text-sm text-stone-600">{[l.area, l.city].filter(Boolean).join(", ") || "No area"} · {l.status}</p>
-                      </div>
-                      <p className="text-lg font-bold text-green-700">{l.price ? fmtRM(Number(l.price)) : "-"}</p>
-                    </div>
+          <h3 className="mb-2 text-sm font-bold uppercase tracking-wider text-stone-700">Max&apos;s listings · {mine.length}</h3>
+          {renderList(mine, results.matches.length === 0 ? "None of Max's listings match this inquiry." : "Nothing at this level. Try “All”.")}
 
-                    <div className="mt-2 flex items-center gap-2">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-stone-200">
-                        <div className={`h-full rounded-full ${e.percent >= 70 ? "bg-green-600" : e.percent >= 40 ? "bg-amber-500" : "bg-red-500"}`} style={{ width: `${e.percent}%` }} />
-                      </div>
-                      <span className="text-xs font-semibold text-stone-700">{e.matched} of {e.total}</span>
-                    </div>
-
-                    <ul className="mt-2 divide-y divide-stone-100 text-sm">
-                      {e.rows.map((r) => (
-                        <li key={r.key} className="flex items-start gap-2 py-1.5">
-                          <span className={`grid h-5 w-5 flex-none place-items-center rounded-full text-xs font-bold ${ICON_STYLE[r.status]}`} aria-label={r.status}>{ICON[r.status]}</span>
-                          <span className="w-24 flex-none font-semibold text-stone-800 sm:w-28">{r.label}</span>
-                          <span className="min-w-0 flex-1 text-stone-600">
-                            <span className="block"><span className="text-stone-400">wants</span> {r.wanted}</span>
-                            <span className="block"><span className="text-stone-400">has</span>{" "}
-                            <span className={r.status === "no" ? "font-semibold text-red-600" : r.status === "match" ? "font-semibold text-green-700" : ""}>{r.have}</span></span>
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-
-                    <div className="mt-3 flex justify-end">
-                      <a href={`/listings/${l.id}`} target="_blank" rel="noopener noreferrer" className="rounded bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
-                        Open listing ↗
-                      </a>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
+          <h3 className="mb-2 mt-8 text-sm font-bold uppercase tracking-wider text-stone-700">Co-agents&apos; listings · {theirs.length}</h3>
+          {renderList(theirs, (results.coMatches ?? []).length === 0 ? "No co-agent listing matches this inquiry." : "Nothing at this level. Try “All”.")}
         </div>
       )}
     </div>
