@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { TEXT_MODEL } from "@/lib/aiModels";
 import { requireUser } from "@/lib/apiAuth";
 import { NextResponse } from "next/server";
 
@@ -28,7 +29,7 @@ export async function POST(request: Request) {
     }
 
     const response = await openai.responses.create({
-      model: "gpt-5-mini",
+      model: TEXT_MODEL,
 
       instructions: `
 You are an AI property inquiry extraction assistant for a Malaysian real estate agent.

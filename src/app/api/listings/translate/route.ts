@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { TEXT_MODEL } from "@/lib/aiModels";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
   try {
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const response = await openai.responses.create({
-      model: "gpt-5-mini",
+      model: TEXT_MODEL,
       instructions: INSTRUCTIONS,
       input: buildInput(src),
     });
@@ -62,7 +63,7 @@ export async function POST(request: Request) {
     const translation = parseTranslation(response.output_text ?? "", src);
     if (!translation) {
       // One more try: a rare bad reply is usually fine the second time.
-      const retry = await openai.responses.create({ model: "gpt-5-mini", instructions: INSTRUCTIONS, input: buildInput(src) });
+      const retry = await openai.responses.create({ model: TEXT_MODEL, instructions: INSTRUCTIONS, input: buildInput(src) });
       const second = parseTranslation(retry.output_text ?? "", src);
       if (!second) {
         return NextResponse.json({ success: false, error: "The translation did not come back in a usable form. Nothing was saved. Try again." }, { status: 502 });

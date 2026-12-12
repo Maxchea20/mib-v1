@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { TEXT_MODEL } from "@/lib/aiModels";
 import { requireUser } from "@/lib/apiAuth";
 import { NextResponse } from "next/server";
 
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
     } = body;
 
     const response = await openai.responses.create({
-      model: "gpt-5-mini",
+      model: TEXT_MODEL,
       instructions: `
 You are a professional Malaysian real estate marketing assistant.
 
