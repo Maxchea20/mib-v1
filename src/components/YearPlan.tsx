@@ -1,0 +1,264 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  CATEGORIES, HEAT, MONTHS, MONTHS_FULL, MONTH_EMOJI,
+  colorOf, levelOf, missionsFor, nextHot, pushAndEase, ranked,
+} from "@/lib/yearPlan";
+
+const HERO_BG: Record<string, string> = {
+  hot: "linear-gradient(135deg,#0f3a2a,#1c5a2a)",
+  warm: "linear-gradient(135deg,#2e3a14,#4a5a1c)",
+  mild: "linear-gradient(135deg,#3a3014,#5a481c)",
+  cool: "linear-gradient(135deg,#142a44,#1e3a5a)",
+};
+
+function readTicks(m: number): string {
+  try { return localStorage.getItem(storeKey(m)) || "{}"; } catch { return "{}"; }
+}
+function subscribeTicks(cb: () => void) {
+  window.addEventListener("yp-ticks", cb);
+  return () => window.removeEventListener("yp-ticks", cb);
+}
+const storeKey = (m: number) => `mib-year-plan-${new Date().getFullYear()}-${m}`;
+
+function Wheel({ sel, onPick }: { sel: number; onPick: (i: number) => void }) {
+  const L = levelOf(HEAT[sel]);
+  const pt = (a: number, r: number) => `${(Math.cos(a) * r).toFixed(1)},${(Math.sin(a) * r).toFixed(1)}`;
+  return (
+    <svg viewBox="-160 -160 320 320" className="mx-auto w-full max-w-[340px] overflow-visible" role="img" aria-label="Twelve months coloured by search heat">
+      <circle r="74" fill="#121b31" stroke="#26345a" />
+      {HEAT.map((h, i) => {
+        const a0 = ((i * 30 - 104) * Math.PI) / 180;
+        const a1 = ((i * 30 - 76) * Math.PI) / 180;
+        const am = ((i * 30 - 90) * Math.PI) / 180;
+        const r1 = 80 + (h - 85) * 2.1;
+        const on = i === sel;
+        return (
+          <g
+            key={i}
+            onClick={() => onPick(i)}
+            className="yp-seg cursor-pointer"
+            style={{ animationDelay: `${i * 55}ms`, filter: on ? "drop-shadow(0 0 8px #fff)" : undefined }}
+          >
+            <path
+              d={`M${pt(a0, 80)} L${pt(a0, r1)} A${r1},${r1} 0 0 1 ${pt(a1, r1)} L${pt(a1, 80)} A80,80 0 0 0 ${pt(a0, 80)}Z`}
+              fill={colorOf(h)}
+              opacity={on ? 1 : 0.88}
+              stroke={on ? "#fff" : "none"}
+              strokeWidth={3}
+            />
+            <text
+              x={Math.cos(am) * (r1 + 12)} y={Math.sin(am) * (r1 + 12) + 4}
+              fontSize="11" fontWeight="700" textAnchor="middle" fill={on ? "#fff" : "#9aa6c2"}
+            >
+              {MONTHS[i][0]}
+            </text>
+          </g>
+        );
+      })}
+      <text y="-14" textAnchor="middle" fontSize="12" letterSpacing="3" fill="#9aa6c2">{MONTHS[sel].toUpperCase()}</text>
+      <text y="24" textAnchor="middle" fontSize="44" fontWeight="800" fill="#fff">{HEAT[sel]}</text>
+      <text y="44" textAnchor="middle" fontSize="11" letterSpacing="2" fill="#ffd27a">{L.label}</text>
+    </svg>
+  );
+}
+
+type Spark = { x: number; y: number; vx: number; vy: number; r: number; c: string; l: number };
+
+// Module level so the random numbers are not drawn during render.
+function launchConfetti(c: HTMLCanvasElement, sparks: Spark[], prevRaf: number, x: number, y: number, n: number): number {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return prevRaf;
+  c.width = innerWidth; c.height = innerHeight;
+  const cols = ["#ffd27a", "#ff7a4d", "#22c55e", "#7dd3fc", "#f9a8d4"];
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 5;
+    sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 3, r: 2 + Math.random() * 3, c: cols[i % 5], l: 50 + Math.random() * 30 });
+  }
+  cancelAnimationFrame(prevRaf);
+  const ctx = c.getContext("2d")!;
+  let id = 0;
+  const tick = () => {
+    ctx.clearRect(0, 0, c.width, c.height);
+    for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].l <= 0) sparks.splice(i, 1);
+    for (const p of sparks) {
+      p.x += p.vx; p.y += p.vy; p.vy += 0.16; p.l--;
+      ctx.globalAlpha = Math.min(1, p.l / 25); ctx.fillStyle = p.c;
+      ctx.fillRect(p.x, p.y, p.r * 1.6, p.r);
+    }
+    if (sparks.length) id = requestAnimationFrame(tick); else ctx.clearRect(0, 0, c.width, c.height);
+  };
+  id = requestAnimationFrame(tick);
+  return id;
+}
+
+export default function YearPlan() {
+  const [now] = useState(() => new Date());
+  const [sel, setSel] = useState(now.getMonth());
+  const cv = useRef<HTMLCanvasElement>(null);
+  const sparks = useRef<Spark[]>([]);
+  const raf = useRef(0);
+
+  // Ticks live in localStorage (this device only); read through a store so there is no hydration mismatch.
+  const raw = useSyncExternalStore(subscribeTicks, () => readTicks(sel), () => "{}");
+  const done: Record<number, boolean> = JSON.parse(raw);
+
+  const level = levelOf(HEAT[sel]);
+  const { push, ease } = pushAndEase(sel);
+  const missions = missionsFor(sel);
+  const doneCount = missions.filter((_, i) => done[i]).length;
+  const hot = nextHot(now);
+  const hotTop = ranked(hot.month)[0];
+  const facFull = CATEGORIES["Factory sales"];
+  const facPeak = facFull.indexOf(Math.max(...facFull));
+
+  function burst(x: number, y: number, n: number) {
+    const c = cv.current;
+    if (c) raf.current = launchConfetti(c, sparks.current, raf.current, x, y, n);
+  }
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
+  function toggle(i: number, el: HTMLElement) {
+    const next = { ...done, [i]: !done[i] };
+    try { localStorage.setItem(storeKey(sel), JSON.stringify(next)); } catch {}
+    window.dispatchEvent(new Event("yp-ticks"));
+    if (next[i]) {
+      const r = el.getBoundingClientRect();
+      const all = missions.every((_, k) => next[k]);
+      burst(r.left + r.width / 2, r.top + r.height / 2, all ? 90 : 22);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-xl space-y-4 rounded-3xl p-4 text-[#f6efe2] sm:p-6" style={{ background: "#0a1020" }}>
+      <style>{`
+        @keyframes yp-pop{from{opacity:0;transform:scale(.35) rotate(-20deg)}to{opacity:1;transform:none}}
+        @keyframes yp-grow{from{width:0}}
+        .yp-bar{animation:yp-grow .8s cubic-bezier(.2,.9,.3,1) both}
+        .yp-seg{transform-box:fill-box;transform-origin:center;animation:yp-pop .7s cubic-bezier(.2,.9,.3,1.2) both}
+        @media (prefers-reduced-motion:reduce){.yp-seg,.yp-bar{animation:none}}
+      `}</style>
+      <canvas ref={cv} className="pointer-events-none fixed inset-0 z-50" />
+
+      <div>
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">MIB / Marketing</p>
+        <h1 className="bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] bg-clip-text text-4xl font-extrabold text-transparent">Year plan</h1>
+        <p className="text-[#c8c1b3]">Ride the hot months. Rest in the cold ones. Tap any month.</p>
+      </div>
+
+      <div style={{ background: "radial-gradient(70% 60% at 50% 45%,#2b1f45 0%,rgba(10,16,32,0) 70%)" }}>
+        <Wheel sel={sel} onPick={setSel} />
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto pb-1">
+        {MONTHS.map((m, i) => (
+          <button
+            key={m}
+            onClick={() => setSel(i)}
+            className={`min-h-9 flex-none rounded-full border px-3.5 text-xs font-semibold ${
+              i === sel ? "border-transparent bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] text-[#111]" : "border-[#26345a] bg-[#121b31] text-[#9aa6c2]"
+            }`}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+
+      <div className="rounded-2xl border border-white/15 p-4" style={{ background: HERO_BG[level.key] }}>
+        <p className="text-[10px] uppercase tracking-[0.16em] text-white/70">{sel === now.getMonth() ? "Right now · " : ""}{MONTHS_FULL[sel]}</p>
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold">{level.title}</h2>
+            <p className="text-sm text-white/80">{level.blurb}</p>
+          </div>
+          <div className="text-5xl font-extrabold tabular-nums">{HEAT[sel]}</div>
+        </div>
+        <p className="mt-3 text-[10px] uppercase tracking-widest text-white/70">Push</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {push.map(([n, v]) => (
+            <span key={n} className="rounded-full border border-[#16a34a] bg-[#16a34a]/25 px-3 py-1 text-xs font-bold text-[#86efac]">{n} {v}</span>
+          ))}
+        </div>
+        <p className="mt-3 text-[10px] uppercase tracking-widest text-white/70">Ease off</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {ease.length ? ease.map(([n, v]) => (
+            <span key={n} className="rounded-full border border-[#ef4444] bg-[#ef4444]/25 px-3 py-1 text-xs font-bold text-[#fca5a5]">{n} {v}</span>
+          )) : <span className="text-xs text-white/70">Nothing is cold this month</span>}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+        <div className="flex items-center justify-between">
+          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Missions this month</p>
+          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">{doneCount === missions.length ? "🎉 All done" : `${doneCount} of ${missions.length} done`}</p>
+        </div>
+        <div className="mt-2 h-3 overflow-hidden rounded-full bg-[#26345a]">
+          <div className="h-full rounded-full bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] transition-[width] duration-500" style={{ width: `${(doneCount / missions.length) * 100}%` }} />
+        </div>
+        <div className="mt-2">
+          {missions.map((m, i) => (
+            <button
+              key={i}
+              role="checkbox"
+              aria-checked={!!done[i]}
+              onClick={(e) => toggle(i, e.currentTarget.querySelector("span") as HTMLElement)}
+              className="flex w-full items-center gap-3 border-t border-[#26345a] py-3 text-left first:border-t-0"
+            >
+              <span className={`grid h-6 w-6 flex-none place-items-center rounded-lg border-2 text-sm font-extrabold transition ${done[i] ? "scale-110 border-[#22c55e] bg-[#22c55e] text-white" : "border-[#4b5b82] text-transparent"}`}>✓</span>
+              <span>
+                <b className={`block text-sm ${done[i] ? "text-[#9aa6c2] line-through" : ""}`}>{m.title}</b>
+                {m.hint && <small className="text-[11px] text-[#9aa6c2]">{m.hint}</small>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏳ Next hot season</p>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-center text-[11px] text-[#9aa6c2]">
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">{MONTHS[hot.month]} heats up<b className="block text-2xl text-[#f6efe2]">{hot.days}</b>days</div>
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Biggest: {hotTop[0]}<b className="block text-2xl text-[#f6efe2]">{hotTop[1]}</b>in {MONTHS[hot.month]}</div>
+          <div className="rounded-xl bg-[#18233f] px-1.5 py-3">Factory sale peak<b className="block text-2xl text-[#f6efe2]">{MONTHS[facPeak]}</b>index {facFull[facPeak]}</div>
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏁 Heat race · {MONTHS_FULL[sel]}</p>
+        {ranked(sel).map(([n, v]) => (
+          <div key={`${sel}-${n}`} className="mt-2.5 text-xs">
+            {n}
+            <div className="mt-1 h-5 overflow-hidden rounded-full bg-[#26345a]">
+              <div
+                className="yp-bar flex h-full items-center justify-end rounded-full pr-2 text-[11px] font-extrabold text-[#0a1020]"
+                style={{ width: `${Math.min(100, Math.max(8, ((v - 60) / 70) * 100))}%`, background: colorOf(v) }}
+              >
+                {v}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Coming up</p>
+        {[1, 2, 3].map((k) => {
+          const m = (sel + k) % 12;
+          return (
+            <div key={k} className="flex items-center gap-3 border-t border-[#26345a] py-2.5 first:border-t-0">
+              <div className="w-8 text-center text-2xl">{MONTH_EMOJI[m]}</div>
+              <div>
+                <b>{MONTHS_FULL[m]}</b> <span className="text-[#9aa6c2]">· {HEAT[m]}</span>
+                <div className="text-xs text-[#9aa6c2]">{ranked(m).slice(0, 2).map((x) => x[0]).join(" · ")}</div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="text-center text-[11px] text-[#9aa6c2]">
+        100 = a normal month. Google searches across Malaysia, last five years. Mission ticks are saved on this device only.
+      </p>
+    </div>
+  );
+}
