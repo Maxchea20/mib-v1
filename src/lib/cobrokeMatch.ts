@@ -15,7 +15,7 @@
 
 export type Rec = Record<string, unknown>;
 export type RowStatus = "match" | "no" | "unknown";
-export type Row = { key: string; label: string; wanted: string; have: string; status: RowStatus };
+export type Row = { key: string; label: string; wanted: string; have: string; status: RowStatus; note?: string };
 export type Evaluated = { rows: Row[]; matched: number; total: number; percent: number };
 
 const SQFT_PER_ACRE = 43_560;
@@ -64,6 +64,14 @@ const fmtSqft = (sqft: number): string =>
 export const fmtRM = (n: number): string =>
   n >= 1_000_000 ? `RM ${(n / 1_000_000).toFixed(2).replace(/\.?0+$/, "")}M` : `RM ${Math.round(n).toLocaleString("en-MY")}`;
 
+/** How a size is shown: the listing's own words, or sq ft (plus acres when big) for a bare number. */
+function haveSize(raw: unknown, sqft: number): string {
+  const text = String(raw).trim();
+  if (/[a-z]/i.test(text)) return text;
+  const acres = sqft / SQFT_PER_ACRE;
+  return `${Math.round(sqft).toLocaleString("en-MY")} sqft${sqft >= 10_890 ? ` (${acres.toFixed(2).replace(/\.?0+$/, "")} acres)` : ""}`;
+}
+
 function rangeText(min: number | null, max: number | null, fmt: (n: number) => string): string {
   if (min !== null && max !== null) return min === max ? fmt(min) : `${fmt(min)} to ${fmt(max)}`;
   if (max !== null) return `up to ${fmt(max)}`;
@@ -100,7 +108,7 @@ function sizeRow(key: string, label: string, min: unknown, max: unknown, unit: u
   const have = parseAreaSqft(haveRaw);
   if (have === null) return { key, label, wanted, have: present(haveRaw) ? String(haveRaw) : "not stated", status: "unknown" };
   const ok = (lo === null || have >= lo * 0.97) && (hi === null || have <= hi * 1.03);
-  return { key, label, wanted, have: `${String(haveRaw).trim()}${/[a-z]/i.test(String(haveRaw)) ? "" : ` (${fmtSqft(have)})`}`, status: ok ? "match" : "no" };
+  return { key, label, wanted, have: haveSize(haveRaw, have), status: ok ? "match" : "no" };
 }
 
 const TYPE_WORDS: [string, RegExp][] = [
@@ -195,6 +203,16 @@ export function evaluate(req: Rec, listing: Rec): Evaluated {
   const industrial = category === "industrial";
   add(sizeRow("land", "Land size", req.industrial_land_size_min ?? req.land_size_min ?? (num(req.industrial_land_size) ?? num(req.land_size)), req.industrial_land_size_max ?? req.land_size_max ?? (num(req.industrial_land_size) ?? num(req.land_size)), req.industrial_land_size_unit ?? req.land_size_unit, industrial ? listing.industrial_land_size ?? listing.land_size : listing.land_size));
   add(sizeRow("builtup", "Built-up", req.built_up_min ?? req.industrial_built_up_min ?? req.industrial_built_up, req.built_up_max ?? req.industrial_built_up_max, req.built_up_unit ?? req.industrial_built_up_unit ?? req.industrial_land_size_unit, listing.built_up ?? listing.industrial_built_up));
+
+  // The land can never be smaller than the building they want on it.
+  const landRow = rows.find((r) => r.key === "land");
+  const buildRow = rows.find((r) => r.key === "builtup");
+  const builtMin = parseAreaSqft(req.built_up_min ?? req.industrial_built_up_min ?? req.industrial_built_up, req.built_up_unit ?? req.industrial_built_up_unit ?? req.industrial_land_size_unit);
+  const landHave = parseAreaSqft(industrial ? listing.industrial_land_size ?? listing.land_size : listing.land_size);
+  if (landRow && buildRow && builtMin !== null && landHave !== null && landHave < builtMin * 0.97) {
+    landRow.status = "no";
+    landRow.note = `The land is smaller than the ${fmtSqft(builtMin)} building they want.`;
+  }
 
   // types
   add(typeRow("industrial_type", "Property type", req.industrial_property_type, [listing.industrial_property_type], [listing.title]));

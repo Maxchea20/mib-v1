@@ -85,3 +85,18 @@ test("nearby asks only for listings that failed on location, and answers are cle
   assert.deepEqual(clean, { 1: "About 10 minutes from Ipoh" });
   assert.deepEqual(cleanNearby("junk", [1]), {});
 });
+
+test("land smaller than the building they want is a cross, with plain sizes", () => {
+  const req = { category: "Industrial", purpose: "buy", industrial_land_size_max: 2, industrial_land_size_unit: "acre", built_up_min: 1, built_up_unit: "acre" };
+  const e = evaluate(req, F({ land_size: "29,364", built_up: "10,000" }));
+  const land = e.rows.find((r) => r.key === "land");
+  const built = e.rows.find((r) => r.key === "builtup");
+  assert.equal(land.status, "no");
+  assert.match(land.note, /smaller than the 1 acre building/);
+  assert.equal(land.have, "29,364 sqft (0.67 acres)");
+  assert.equal(built.status, "no");
+  assert.equal(built.have, "10,000 sqft");
+  // big enough land and building: both tick
+  const ok = evaluate(req, F({ land_size: "1.5 acres", built_up: "50,000 sqft" }));
+  assert.deepEqual(ok.rows.map((r) => r.status), ["match", "match"].concat(ok.rows.slice(2).map((r) => r.status)));
+});
