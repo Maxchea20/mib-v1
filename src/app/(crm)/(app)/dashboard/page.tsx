@@ -5,7 +5,7 @@ import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import MatchedListings from "@/components/dashboard/MatchedListings";
 import Card, { CardHeader } from "@/components/ui/Card";
-import YearPlanCard, { type DashListing } from "@/components/dashboard/YearPlanCard";
+import YearPlanCard from "@/components/dashboard/YearPlanCard";
 import { myMonth } from "@/lib/yearPlan";
 import { summarize, type PostRow } from "@/lib/oldPosts";
 import { LIVE_STATUSES } from "@/lib/shareKit";
@@ -86,12 +86,6 @@ export default async function DashboardPage() {
   const noPhotos = live.filter((l) => !(l.property_photos?.length));
 
   // Listings that can be sold now, for the Year plan card.
-  const planListings: DashListing[] = listings
-    .filter((l) => l.status === "Available")
-    .map((l) => ({
-      id: l.id, title: l.title, price: l.price, place: l.area || l.city,
-      category: l.category, purpose: l.purpose, property_type: l.property_type, property_sub_type: l.property_sub_type, land_type: l.land_type,
-    }));
 
   const tasks: Task[] = [
     { label: "Old Facebook posts to delete", count: old ? old.due : null, href: "/marketing/old-posts", hint: "14+ days old, waiting for your tick" },
@@ -155,7 +149,7 @@ export default async function DashboardPage() {
         </Card>
       </div>
 
-      <YearPlanCard month={myMonth(now)} serverNow={now} listings={planListings} />
+      <YearPlanCard month={myMonth(now)} serverNow={now} />
 
       <Card>
         <CardHeader caption="TODAY" title="What needs your attention" />

@@ -78,7 +78,7 @@ function PickRow({ pick, lane, onTick, canTick }: { pick: CalPick<CalendarListin
             {lane === "reel" ? (
               <>
                 <Link href={`/listings/${id}?tab=video`} className={btnPri}>Make reel</Link>
-                <Link href={`/listings/${id}?tab=share`} className={btn}>Share</Link>
+                <Link href={`/marketing/today?listing=${id}`} className={btn}>Captions</Link>
               </>
             ) : (
               <Link href={`/marketing?listing=${id}`} className={btnPri}>Post to groups</Link>

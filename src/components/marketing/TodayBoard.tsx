@@ -67,11 +67,20 @@ export default function TodayBoard({
   history: initialHistory,
   historyReady,
   serverNow,
+  plannedId = null,
+  plannedIdeaKey = null,
+  initialId = null,
 }: {
   listings: TodayListing[];
   history: Entry[];
   historyReady: boolean;
   serverNow: number;
+  /** The listing the Posting calendar plans for today's reel. */
+  plannedId?: number | null;
+  /** The tip the Posting calendar plans for today (on a tip day). */
+  plannedIdeaKey?: string | null;
+  /** A listing asked for in the link (from the calendar). */
+  initialId?: number | null;
 }) {
   const now = serverNow;
 
@@ -79,13 +88,16 @@ export default function TodayBoard({
   // The pick is chosen once when the page opens, so ticking Posted does not make it jump to another listing.
   // If you already ticked a listing today, the page reopens on it so you can tick more apps.
   const [selectedId, setSelectedId] = useState<number | null>(() => {
+    if (initialId !== null) return initialId;
     const first = rankListings(listings, initialHistory, serverNow);
     const today = startOfMyDay(serverNow);
     const started = initialHistory.find((h) => h.property_id != null && Date.parse(h.shared_at) >= today && first.some((r) => r.listing.id === h.property_id));
     if (started) return started.property_id;
+    // otherwise the calendar's pick for today, so both pages agree
+    if (plannedId !== null && first.some((r) => r.listing.id === plannedId)) return plannedId;
     return (first.find((r) => !r.cooling) ?? first[0])?.listing.id ?? null;
   });
-  const [ideaKey, setIdeaKey] = useState<string | null>(null);
+  const [ideaKey, setIdeaKey] = useState<string | null>(plannedIdeaKey);
   const [langChoice, setLangChoice] = useState<LangChoice>("auto");
   const [edited, setEdited] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState("");

@@ -2,73 +2,41 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
-import { calculateMatchScore } from "@/lib/matching";
-import { orderedPhotoUrls, type ShareListing, type SharePhoto } from "@/lib/shareKit";
-import { thumbUrlFor } from "@/lib/photoSize";
-import TodayBoard, { type TodayListing } from "@/components/marketing/TodayBoard";
+import { loadPostingData } from "@/lib/postingData";
+import { buildCalendar } from "@/lib/postCalendar";
+import TodayBoard from "@/components/marketing/TodayBoard";
 import type { ShareEntry } from "@/lib/todayPlan";
-import { myMonth, seasonFit } from "@/lib/yearPlan";
 
 /*
 | MARKETING > TODAY
-| Suggests what to share today from the listings and the share history.
-| Reads with the logged-in user's own access. Nothing is posted automatically.
+| Captions and share for today's post. The listing and tip it opens on come from the Posting calendar,
+| so the two pages never disagree. Reads with the logged-in user's own access. Nothing is posted automatically.
 */
-
-type Row = ShareListing & { id: number; property_photos?: SharePhoto[] | null; created_at?: string | null };
 
 /** Kept outside the page so the page itself stays pure. */
 const nowMs = () => Date.now();
 
-export default async function TodayPage() {
+type Props = { searchParams: Promise<{ listing?: string }> };
+
+export default async function TodayPage({ searchParams }: Props) {
+  const { listing: listingParam } = await searchParams;
+  const asked = Number(listingParam);
   const supabase = await createClient();
+  const now = nowMs();
+  const data = await loadPostingData(supabase, now);
 
-  const [{ data: rows, error: listingsError }, { data: buyers }, { data: log, error: logError }, { data: calTicks }] = await Promise.all([
-    supabase.from("properties").select("*, property_photos(photo_type, image_url, sort_order)").order("id", { ascending: true }),
-    supabase.from("buyers").select("*").eq("purpose", "Buy"),
-    supabase.from("share_log").select("id, property_id, idea_key, platform, shared_at").order("shared_at", { ascending: false }).limit(600),
-    // reels ticked on the Posting calendar count as shared here too (no platform is recorded for them)
-    supabase.from("calendar_ticks").select("day, item_key").like("item_key", "reel:%").lte("day", new Date(nowMs() + 8 * 3_600_000).toISOString().slice(0, 10)).limit(600),
-  ]);
-  const calendarShares: ShareEntry[] = (calTicks ?? []).flatMap((t: { day: string; item_key: string }) => {
+  // Reels ticked on the Posting calendar count as shared here too (no platform is recorded for them).
+  const calendarShares: ShareEntry[] = data.ticks.flatMap((t) => {
     const id = Number(t.item_key.slice(5));
-    return Number.isInteger(id) ? [{ property_id: id, idea_key: null, platform: "calendar", shared_at: `${t.day}T12:00:00+08:00` }] : [];
+    return t.item_key.startsWith("reel:") && Number.isInteger(id) ? [{ property_id: id, idea_key: null, platform: "calendar", shared_at: `${t.day}T12:00:00+08:00` }] : [];
   });
+  const history = [...data.shareLog, ...calendarShares];
 
-  if (listingsError) console.error("Today listings error:", listingsError);
-
-  const listings: TodayListing[] = ((rows ?? []) as Row[]).map((r) => {
-    const photos = Array.isArray(r.property_photos) ? r.property_photos : [];
-    const urls = orderedPhotoUrls(r.category, photos);
-    const matches = (buyers ?? []).reduce((n: number, b: unknown) => n + (calculateMatchScore(b, r).score >= 60 ? 1 : 0), 0);
-    const fit = seasonFit(r, myMonth(nowMs()));
-    return {
-      id: r.id,
-      title: r.title ?? null,
-      category: r.category ?? null,
-      purpose: r.purpose ?? null,
-      price: r.price ?? null,
-      status: r.status ?? null,
-      is_public: r.is_public ?? null,
-      area: r.area ?? null,
-      city: r.city ?? null,
-      state: r.state ?? null,
-      property_type: r.property_type ?? null,
-      property_sub_type: r.property_sub_type ?? null,
-      land_type: r.land_type ?? null,
-      bedrooms: r.bedrooms ?? null,
-      bathrooms: r.bathrooms ?? null,
-      built_up: r.built_up ?? null,
-      land_size: r.land_size ?? null,
-      tenure: r.tenure ?? null,
-      created_at: r.created_at ?? null,
-      photoCount: urls.length,
-      matches,
-      seasonScore: fit.score,
-      seasonCategory: fit.category,
-      cover: urls[0] ? thumbUrlFor(urls[0]) ?? urls[0] : null,
-    };
-  });
+  // What the calendar plans for today.
+  const today = buildCalendar({ listings: data.listings, shareHistory: history, fbHistory: data.fbPosts, now, days: 1, ticks: data.ticks })[0];
+  const plannedId = today?.reel?.listing.id ?? null;
+  const plannedIdeaKey = today?.idea?.idea.key ?? null;
+  const initialId = Number.isInteger(asked) && data.listings.some((l) => l.id === asked) ? asked : null;
 
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6">
@@ -90,7 +58,7 @@ export default async function TodayPage() {
         </div>
       </div>
 
-      <TodayBoard listings={listings} history={[...((log ?? []) as ShareEntry[]), ...calendarShares]} historyReady={!logError} serverNow={nowMs()} />
+      <TodayBoard listings={data.listings} history={history} historyReady={!data.shareLogError} serverNow={now} plannedId={plannedId} plannedIdeaKey={plannedIdeaKey} initialId={initialId} />
     </div>
   );
 }
