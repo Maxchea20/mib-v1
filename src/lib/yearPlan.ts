@@ -65,22 +65,6 @@ export function nextHot(from: Date): { month: number; days: number } {
   return { month: from.getMonth(), days: 0 };
 }
 
-/** Monthly checklist. Ticks are stored per month on this device. */
-export function missionsFor(month: number): { title: string; hint: string; href: string }[] {
-  const lead = pushAndEase(month).push[0][0].toLowerCase();
-  return [
-    { title: `Post 5 listings about ${lead}`, hint: "Where the searches are this month", href: "/marketing/today" },
-    { title: "Check every listing has 10+ photos", hint: "Photos decide the click", href: "/listings" },
-    { title: "Translate new listings to BM and 中文", hint: "", href: "/listings/translations" },
-    { title: "Clean up old Facebook posts", hint: "Delete the ones older than 14 days", href: "/marketing/old-posts" },
-    {
-      title: HEAT[month] >= 101 ? "Share your best listing on Instagram and TikTok" : "Add 3 new listings",
-      hint: "Stock up for the hot months",
-      href: HEAT[month] >= 101 ? "/marketing/today" : "/listings/new",
-    },
-  ];
-}
-
 /* ------------------------------------------------------- listings x season */
 
 export type SeasonListing = {

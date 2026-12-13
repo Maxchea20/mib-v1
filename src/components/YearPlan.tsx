@@ -4,8 +4,8 @@ import Link from "next/link";
 import { readTicks, subscribeTicks, writeTicks } from "@/lib/yearPlanTicks";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  CATEGORIES, HEAT, MONTHS, MONTHS_FULL, MONTH_EMOJI,
-  colorOf, levelOf, missionsFor, nextHot, pushAndEase, ranked, seasonFit,
+  CATEGORIES, HEAT, MONTHS, MONTHS_FULL,
+  colorOf, levelOf, nextHot, pushAndEase, ranked, seasonFit,
 } from "@/lib/yearPlan";
 import { ALERT_STYLE, DEAL_TIMING, DEAL_TYPES, MONTH_ALERTS, dealTypeFor, nextTwelve } from "@/lib/dealTiming";
 
@@ -37,22 +37,6 @@ const HERO_BG: Record<string, string> = {
   cool: "linear-gradient(135deg,#142a44,#1e3a5a)",
 };
 
-
-function ListingRow({ l, fit }: { l: PlanListingRow; fit: ReturnType<typeof seasonFit> }) {
-  return (
-    <Link href={`/listings/${l.id}`} className="mt-2 flex items-center gap-3 rounded-xl bg-[#18233f] px-3 py-2.5">
-      <span className="grid h-9 w-9 flex-none place-items-center rounded-lg text-xs font-extrabold text-[#0a1020]" style={{ background: colorOf(fit.score) }}>{fit.score}</span>
-      <span className="min-w-0 flex-1">
-        <b className="block truncate text-sm">{l.title}</b>
-        <small className="block truncate text-[11px] text-[#9aa6c2]">
-          {fit.category}{l.place ? ` · ${l.place}` : ""}
-          {fit.score <= 92 && fit.monthsToBest > 0 ? ` · best in ${MONTHS[fit.bestMonth]} (${fit.bestScore})` : ""}
-        </small>
-      </span>
-      <span className="flex-none text-[#9aa6c2]">›</span>
-    </Link>
-  );
-}
 
 function Wheel({ sel, onPick }: { sel: number; onPick: (i: number) => void }) {
   const L = levelOf(HEAT[sel]);
@@ -137,11 +121,11 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
 
   const level = levelOf(HEAT[sel]);
   const { push, ease } = pushAndEase(sel);
-  const missions = missionsFor(sel);
-  const doneCount = missions.filter((_, i) => done[i]).length;
-  const fits = listings.map((l) => ({ l, fit: seasonFit(l, sel) }));
-  const pushNow = fits.filter((x) => x.fit.score >= 101).sort((a, b) => b.fit.score - a.fit.score);
-  const prepare = fits.filter((x) => x.fit.score <= 92).sort((a, b) => a.fit.monthsToBest - b.fit.monthsToBest);
+  const tasks = MONTH_ALERTS[sel].actions;
+  const doneCount = tasks.filter((_, i) => done[i]).length;
+  const fits = listings.map((l) => seasonFit(l, sel));
+  const inSeason = fits.filter((f) => f.score >= 101).length;
+  const quiet = fits.filter((f) => f.score <= 92).length;
   const hot = nextHot(now);
   const hotTop = ranked(hot.month)[0];
   const alert = MONTH_ALERTS[sel];
@@ -164,7 +148,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
     writeTicks(sel, next);
     if (next[i]) {
       const r = el.getBoundingClientRect();
-      const all = missions.every((_, k) => next[k]);
+      const all = tasks.every((_, k) => next[k]);
       burst(r.left + r.width / 2, r.top + r.height / 2, all ? 90 : 22);
     }
   }
@@ -240,95 +224,51 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
         </div>
       </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-9 lg:order-none">
-        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Coming up</p>
-        {[1, 2, 3].map((k) => {
-          const m = (sel + k) % 12;
-          return (
-            <div key={k} className="flex items-center gap-3 border-t border-[#26345a] py-2.5 first:border-t-0">
-              <div className="w-8 text-center text-2xl">{MONTH_EMOJI[m]}</div>
-              <div>
-                <b>{MONTHS_FULL[m]}</b> <span className="text-[#9aa6c2]">· {HEAT[m]}</span>
-                <div className="text-xs text-[#9aa6c2]">{ranked(m).slice(0, 2).map((x) => x[0]).join(" · ")}</div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
       </div>
 
       <div className="contents lg:flex lg:flex-col lg:gap-4">
 
       <div className="rounded-2xl border p-4 order-5 lg:order-none" style={{ borderColor: alertStyle.color, background: alertStyle.bg }}>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏰ Action alert · {MONTHS_FULL[sel]}{sel === now.getMonth() ? " (now)" : ""}</p>
+          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏰ To do · {MONTHS_FULL[sel]}{sel === now.getMonth() ? " (now)" : ""}</p>
           <span className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tracking-widest text-[#0a1020]" style={{ background: alertStyle.color }}>{alertStyle.label}</span>
         </div>
         <h3 className="mt-2 text-lg font-bold leading-snug">{alert.headline}</h3>
         <p className="mt-1 text-sm text-[#c8c1b3]">{alert.why}</p>
-        <div className="mt-3">
-          {alert.actions.map((a, i) => (
-            <Link key={i} href={a.href} className="mt-1.5 flex items-center gap-3 rounded-xl bg-[#0a1020]/60 px-3 py-2.5">
-              <span className="grid h-6 w-6 flex-none place-items-center rounded-full text-xs font-extrabold text-[#0a1020]" style={{ background: alertStyle.color }}>{i + 1}</span>
-              <span className="min-w-0 flex-1 text-sm font-semibold">{a.text}</span>
-              <span className="flex-none text-[#ffd27a]">›</span>
-            </Link>
-          ))}
-        </div>
-        <Link href="/marketing/calendar" className="mt-3 mb-0 block rounded-xl bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] px-3 py-2.5 text-center text-sm font-bold text-[#111]">📅 Open the posting calendar →</Link>
-        <button onClick={() => setSel((sel + 1) % 12)} className="mt-3 w-full rounded-xl border border-white/15 px-3 py-2 text-left text-xs text-[#c8c1b3]">
-          <b className="text-white">Next: {MONTHS_FULL[(sel + 1) % 12]}.</b> {nextAlert.headline} →
-        </button>
-      </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-5 lg:order-none">
-        <div className="flex items-center justify-between">
-          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Missions this month</p>
-          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">{doneCount === missions.length ? "🎉 All done" : `${doneCount} of ${missions.length} done`}</p>
+        <div className="mt-3 flex items-center justify-between">
+          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">{doneCount === tasks.length ? "🎉 All done" : `${doneCount} of ${tasks.length} done`}</p>
         </div>
-        <div className="mt-2 h-3 overflow-hidden rounded-full bg-[#26345a]">
-          <div className="h-full rounded-full bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] transition-[width] duration-500" style={{ width: `${(doneCount / missions.length) * 100}%` }} />
+        <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-[#0a1020]/60">
+          <div className="h-full rounded-full bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] transition-[width] duration-500" style={{ width: `${(doneCount / tasks.length) * 100}%` }} />
         </div>
         <div className="mt-2">
-          {missions.map((m, i) => (
-            <div key={i} className="flex items-center gap-2 border-t border-[#26345a] first:border-t-0">
-            <button
-              role="checkbox"
-              aria-checked={!!done[i]}
-              onClick={(e) => toggle(i, e.currentTarget.querySelector("span") as HTMLElement)}
-              className="flex min-w-0 flex-1 items-center gap-3 py-3 text-left"
-            >
-              <span className={`grid h-6 w-6 flex-none place-items-center rounded-lg border-2 text-sm font-extrabold transition ${done[i] ? "scale-110 border-[#22c55e] bg-[#22c55e] text-white" : "border-[#4b5b82] text-transparent"}`}>✓</span>
-              <span className="min-w-0 flex-1">
-                <b className={`block text-sm ${done[i] ? "text-[#9aa6c2] line-through" : ""}`}>{m.title}</b>
-                {m.hint && <small className="text-[11px] text-[#9aa6c2]">{m.hint}</small>}
-              </span>
-            </button>
-            <Link href={m.href} className="flex-none rounded-full border border-[#4b5b82] px-3 py-1 text-[11px] font-semibold text-[#ffd27a]">Go →</Link>
+          {tasks.map((m, i) => (
+            <div key={i} className="mt-1.5 flex items-center gap-2 rounded-xl bg-[#0a1020]/60 pr-2">
+              <button
+                role="checkbox"
+                aria-checked={!!done[i]}
+                onClick={(e) => toggle(i, e.currentTarget.querySelector("span") as HTMLElement)}
+                className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left"
+              >
+                <span className={`grid h-6 w-6 flex-none place-items-center rounded-lg border-2 text-sm font-extrabold transition ${done[i] ? "scale-110 border-[#22c55e] bg-[#22c55e] text-white" : "border-[#4b5b82] text-transparent"}`}>✓</span>
+                <b className={`min-w-0 flex-1 text-sm ${done[i] ? "text-[#9aa6c2] line-through" : ""}`}>{m.text}</b>
+              </button>
+              <Link href={m.href} className="flex-none rounded-full border border-[#4b5b82] px-3 py-1 text-[11px] font-semibold text-[#ffd27a]">Go →</Link>
             </div>
           ))}
         </div>
-      </div>
 
-      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-6 lg:order-none">
-        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏠 Your listings in {MONTHS_FULL[sel]}</p>
-        {listings.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">No available listings yet. <Link href="/listings/new" className="text-[#ffd27a] underline">Add one</Link></p>}
-        {pushNow.length > 0 && (
-          <>
-            <p className="mt-3 text-[10px] uppercase tracking-widest text-[#86efac]">Push now · {pushNow.length}</p>
-            {pushNow.slice(0, 6).map((x) => <ListingRow key={x.l.id} l={x.l} fit={x.fit} />)}
-            {pushNow.length > 6 && <p className="mt-1 text-xs text-[#9aa6c2]">+ {pushNow.length - 6} more</p>}
-            <Link href="/marketing/today" className="mt-3 inline-block rounded-full bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] px-4 py-2 text-xs font-bold text-[#111]">Share today&apos;s pick →</Link>
-          </>
-        )}
-        {prepare.length > 0 && (
-          <>
-            <p className="mt-4 text-[10px] uppercase tracking-widest text-[#fca5a5]">Quiet now, get ready · {prepare.length}</p>
-            {prepare.slice(0, 5).map((x) => <ListingRow key={x.l.id} l={x.l} fit={x.fit} />)}
-            {prepare.length > 5 && <p className="mt-1 text-xs text-[#9aa6c2]">+ {prepare.length - 5} more</p>}
-          </>
-        )}
-        {listings.length > 0 && pushNow.length === 0 && prepare.length === 0 && <p className="mt-2 text-sm text-[#9aa6c2]">All your listings are in a steady season this month.</p>}
+        <p className="mt-3 text-xs text-[#c8c1b3]">
+          {listings.length === 0
+            ? "No available listings yet."
+            : `Your listings: ${inSeason} in season, ${quiet} quiet this month.`}{" "}
+          Which one to post each day is in the calendar.
+        </p>
+        <Link href="/marketing/calendar" className="mt-2 block rounded-xl bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] px-3 py-2.5 text-center text-sm font-bold text-[#111]">📅 Open the posting calendar →</Link>
+        <button onClick={() => setSel((sel + 1) % 12)} className="mt-3 w-full rounded-xl border border-white/15 px-3 py-2 text-left text-xs text-[#c8c1b3]">
+          <b className="text-white">Next: {MONTHS_FULL[(sel + 1) % 12]}.</b> {nextAlert.headline} →
+        </button>
       </div>
 
       <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-8 lg:order-none">
@@ -412,7 +352,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
       </div>
 
       <p className="text-center text-[11px] text-[#9aa6c2] lg:mt-6">
-        100 = a normal month. Google searches across Malaysia, last five years. Mission ticks are saved on this device only.
+        100 = a normal month. Google searches across Malaysia, last five years. Ticks are saved on this device only.
       </p>
     </div>
   );
