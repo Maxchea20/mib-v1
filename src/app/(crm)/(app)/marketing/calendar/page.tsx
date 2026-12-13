@@ -7,7 +7,8 @@ import { orderedPhotoUrls, type ShareListing, type SharePhoto } from "@/lib/shar
 import { thumbUrlFor } from "@/lib/photoSize";
 import PostCalendar, { type CalendarListing } from "@/components/marketing/PostCalendar";
 import type { ShareEntry } from "@/lib/todayPlan";
-import type { FbEntry } from "@/lib/postCalendar";
+import { dayKey, type CalTick, type FbEntry } from "@/lib/postCalendar";
+import { startOfMyDay, DAY_MS } from "@/lib/todayPlan";
 
 /*
 | MARKETING > CALENDAR
@@ -22,11 +23,13 @@ const nowMs = () => Date.now();
 export default async function CalendarPage() {
   const supabase = await createClient();
 
-  const [{ data: rows, error: listingsError }, { data: buyers }, { data: log, error: logError }, { data: fb, error: fbError }] = await Promise.all([
+  const sinceDay = dayKey(startOfMyDay(nowMs()) - 30 * DAY_MS);
+  const [{ data: rows, error: listingsError }, { data: buyers }, { data: log, error: logError }, { data: fb, error: fbError }, { data: tickRows, error: tickError }] = await Promise.all([
     supabase.from("properties").select("*, property_photos(photo_type, image_url, sort_order)").eq("status", "Available").order("id", { ascending: true }),
     supabase.from("buyers").select("*").eq("purpose", "Buy"),
     supabase.from("share_log").select("id, property_id, idea_key, platform, shared_at").order("shared_at", { ascending: false }).limit(600),
     supabase.from("facebook_posts").select("listing_id, posted_at").neq("status", "removed").order("posted_at", { ascending: false }).limit(2000),
+    supabase.from("calendar_ticks").select("day, item_key, status").gte("day", sinceDay).limit(2000),
   ]);
 
   if (listingsError) console.error("Calendar listings error:", listingsError);
@@ -81,7 +84,7 @@ export default async function CalendarPage() {
         </p>
       )}
 
-      <PostCalendar listings={listings} shareHistory={(log ?? []) as ShareEntry[]} fbHistory={(fb ?? []) as FbEntry[]} serverNow={nowMs()} />
+      <PostCalendar listings={listings} shareHistory={(log ?? []) as ShareEntry[]} fbHistory={(fb ?? []) as FbEntry[]} serverNow={nowMs()} ticks={(tickRows ?? []) as CalTick[]} ticksReady={!tickError} />
     </div>
   );
 }

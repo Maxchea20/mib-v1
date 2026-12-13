@@ -1,4 +1,4 @@
-import { DAY_MS, MY_OFFSET_MS, WEEK_PLAN, isEligible, nextIdea, rankListings, startOfMyDay, type DayKind, type Idea, type PlanListing, type ShareEntry } from "./todayPlan";
+import { DAY_MS, IDEAS, MY_OFFSET_MS, WEEK_PLAN, isEligible, nextIdea, rankListings, startOfMyDay, type DayKind, type Idea, type PlanListing, type ShareEntry } from "./todayPlan";
 import { HEAT, seasonFit } from "./yearPlan";
 
 /*
@@ -27,6 +27,14 @@ export const REEL_COOLDOWN_DAYS = 3;
 
 export type CalListing = PlanListing;
 
+/** A tick box on the calendar. item_key is "reel:123", "groups:123" or "idea:key". */
+export type CalTick = { day: string; item_key: string; status: "posted" | "scheduled" };
+
+/** Malaysia date (YYYY-MM-DD) of a day that starts at `start`. */
+export const dayKey = (start: number): string => new Date(start + MY_OFFSET_MS).toISOString().slice(0, 10);
+
+export const itemKey = (lane: "reel" | "groups" | "idea", id: number | string): string => `${lane}:${id}`;
+
 export type FbEntry = { listing_id: number | null; posted_at: string };
 
 export type CalPick<T extends CalListing = CalListing> = {
@@ -35,8 +43,13 @@ export type CalPick<T extends CalListing = CalListing> = {
   reasons: string[];
   seasonScore: number;
   seasonCategory: string;
-  /** Already posted today. */
+  /** Posted (or scheduled): ticked on the calendar, or found in the share log / Facebook post records. */
   done: boolean;
+  /** Where the done mark comes from: your tick (can be undone) or a saved post record (cannot). */
+  source: "tick" | "history" | null;
+  /** The tick key for this item, e.g. "groups:123". */
+  key: string;
+  status?: "posted" | "scheduled";
 };
 
 export type CalDay<T extends CalListing = CalListing> = {
@@ -50,8 +63,10 @@ export type CalDay<T extends CalListing = CalListing> = {
   kind: DayKind;
   label: string;
   isToday: boolean;
+  /** The day as YYYY-MM-DD (Malaysia time). */
+  date: string;
   reel: CalPick<T> | null;
-  idea: { idea: Idea; done: boolean } | null;
+  idea: { idea: Idea; done: boolean; source: "tick" | "history" | null; key: string; status?: "posted" | "scheduled" } | null;
   groups: CalPick<T>[];
 };
 
@@ -123,8 +138,9 @@ function pickMany<T extends CalListing>(scored: Scored<T>[], n: number, cooldown
   return chosen;
 }
 
-const toPick = <T extends CalListing>(s: Scored<T>, done = false): CalPick<T> => ({
-  listing: s.listing, reasons: s.reasons, seasonScore: s.seasonScore, seasonCategory: s.seasonCategory, done,
+const toPick = <T extends CalListing>(s: Scored<T>, lane: "reel" | "groups"): CalPick<T> => ({
+  listing: s.listing, reasons: s.reasons, seasonScore: s.seasonScore, seasonCategory: s.seasonCategory,
+  done: false, source: null, key: itemKey(lane, s.listing.id),
 });
 
 export function buildCalendar<T extends CalListing>(opts: {
@@ -134,8 +150,10 @@ export function buildCalendar<T extends CalListing>(opts: {
   now: number;
   days?: number;
   groupsPerDay?: number;
+  ticks?: CalTick[];
 }): CalDay<T>[] {
   const { listings, shareHistory, fbHistory, now } = opts;
+  const ticks = opts.ticks ?? [];
   const days = opts.days ?? 28;
   const groupsPerDay = opts.groupsPerDay ?? GROUPS_PER_DAY_DEFAULT;
   const eligible = listings.filter(isEligible);
@@ -152,61 +170,103 @@ export function buildCalendar<T extends CalListing>(opts: {
   const ideaDoneToday = shareHistory.some((h) => h.idea_key && (Date.parse(h.shared_at) || 0) >= today0);
   const doneGroupIds = [...new Set(fbHistory.filter((f) => f.listing_id != null && (Date.parse(f.posted_at) || 0) >= today0).map((f) => f.listing_id as number))];
 
+  // Ticks on days before today count as history, so the rotation remembers them.
+  const todayKey = dayKey(today0);
+  for (const t of ticks) {
+    if (t.day >= todayKey) continue;
+    const at = new Date(Date.parse(`${t.day}T12:00:00+08:00`)).toISOString();
+    const [lane, rawId] = [t.item_key.split(":")[0], t.item_key.slice(t.item_key.indexOf(":") + 1)];
+    if (lane === "reel") reelHist.push({ property_id: Number(rawId), idea_key: null, platform: "instagram", shared_at: at });
+    else if (lane === "groups") groupHist.push({ property_id: Number(rawId), idea_key: null, platform: "facebook", shared_at: at });
+    else if (lane === "idea") reelHist.push({ property_id: null, idea_key: rawId, platform: "instagram", shared_at: at });
+  }
+
   const out: CalDay<T>[] = [];
   for (let d = 0; d < days; d++) {
     const start = today0 + d * DAY_MS;
+    const date = dayKey(start);
     const index = (new Date(start + MY_OFFSET_MS).getUTCDay() + 6) % 7;
     const slot = WEEK_PLAN[index];
     const month = monthOf(start);
     const isToday = d === 0;
     const simulatedAt = new Date(start + 12 * 3_600_000).toISOString();
+    const dayTicks = ticks.filter((t) => t.day === date);
 
     let reel: CalPick<T> | null = null;
     let idea: CalDay<T>["idea"] = null;
     const usedToday = new Set<number>();
 
+    const donePick = (l: T, lane: "reel" | "groups", source: "tick" | "history", status?: "posted" | "scheduled", why?: string): CalPick<T> => {
+      const fit = seasonFit(l, month);
+      return {
+        listing: l, reasons: [why ?? (status === "scheduled" ? "Scheduled" : "Posted")], seasonScore: fit.score, seasonCategory: fit.category,
+        done: true, source, key: itemKey(lane, l.id), status,
+      };
+    };
+
     // reel lane
     if (slot.kind === "listing") {
-      const doneL = isToday ? doneReelIds.map((id) => byId.get(id)).find((l): l is T => !!l) : undefined;
-      if (doneL) {
-        const fit = seasonFit(doneL, month);
-        reel = { listing: doneL, reasons: ["Posted today"], seasonScore: fit.score, seasonCategory: fit.category, done: true };
-        usedToday.add(doneL.id);
+      const tickL = dayTicks.filter((t) => t.item_key.startsWith("reel:")).map((t) => ({ l: byId.get(Number(t.item_key.slice(5))), t })).find((x) => x.l);
+      const histL = isToday ? doneReelIds.map((id) => byId.get(id)).find((l): l is T => !!l) : undefined;
+      if (tickL?.l) {
+        reel = donePick(tickL.l, "reel", "tick", tickL.t.status);
+        usedToday.add(tickL.l.id);
+        reelHist.push({ property_id: tickL.l.id, idea_key: null, platform: "instagram", shared_at: simulatedAt });
+      } else if (histL) {
+        reel = donePick(histL, "reel", "history", "posted", "Posted today");
+        usedToday.add(histL.id);
       } else {
         const s = pickMany(scoreFor(eligible, reelHist, start, month), 1, REEL_COOLDOWN_DAYS, usedToday)[0];
         if (s) {
-          reel = toPick(s);
+          reel = toPick(s, "reel");
           usedToday.add(s.listing.id);
           reelHist.push({ property_id: s.listing.id, idea_key: null, platform: "instagram", shared_at: simulatedAt });
         }
       }
     } else if (slot.kind === "idea") {
-      const n = nextIdea(reelHist, start + 12 * 3_600_000).idea;
-      idea = { idea: n, done: isToday && ideaDoneToday };
-      if (!idea.done) reelHist.push({ property_id: null, idea_key: n.key, platform: "instagram", shared_at: simulatedAt });
+      const tickI = dayTicks.find((t) => t.item_key.startsWith("idea:"));
+      const tickedIdea = tickI ? IDEAS.find((i) => i.key === tickI.item_key.slice(5)) : undefined;
+      if (tickedIdea && tickI) {
+        idea = { idea: tickedIdea, done: true, source: "tick", key: tickI.item_key, status: tickI.status };
+        reelHist.push({ property_id: null, idea_key: tickedIdea.key, platform: "instagram", shared_at: simulatedAt });
+      } else {
+        const n = nextIdea(reelHist, start + 12 * 3_600_000).idea;
+        const histDone = isToday && ideaDoneToday;
+        idea = { idea: n, done: histDone, source: histDone ? "history" : null, key: itemKey("idea", n.key) };
+        if (!histDone) reelHist.push({ property_id: null, idea_key: n.key, platform: "instagram", shared_at: simulatedAt });
+      }
     }
 
     // groups lane (Monday to Saturday)
     const groups: CalPick<T>[] = [];
     if (slot.kind !== "rest") {
+      const seen = new Set<number>();
+      for (const t of dayTicks.filter((x) => x.item_key.startsWith("groups:"))) {
+        const l = byId.get(Number(t.item_key.slice(7)));
+        if (!l || seen.has(l.id)) continue;
+        seen.add(l.id);
+        groups.push(donePick(l, "groups", "tick", t.status));
+        usedToday.add(l.id);
+        groupHist.push({ property_id: l.id, idea_key: null, platform: "facebook", shared_at: simulatedAt });
+      }
       if (isToday) {
         for (const id of doneGroupIds) {
           const l = byId.get(id);
-          if (!l || groups.length >= groupsPerDay) continue;
-          const fit = seasonFit(l, month);
-          groups.push({ listing: l, reasons: ["Posted to groups today"], seasonScore: fit.score, seasonCategory: fit.category, done: true });
+          if (!l || seen.has(l.id) || groups.length >= groupsPerDay) continue;
+          seen.add(l.id);
+          groups.push(donePick(l, "groups", "history", "posted", "Posted to groups today"));
           usedToday.add(l.id);
         }
       }
       const need = groupsPerDay - groups.length;
       for (const s of pickMany(scoreFor(eligible, groupHist, start, month), need, GROUP_COOLDOWN_DAYS, usedToday)) {
-        groups.push(toPick(s));
+        groups.push(toPick(s, "groups"));
         groupHist.push({ property_id: s.listing.id, idea_key: null, platform: "facebook", shared_at: simulatedAt });
       }
     }
 
     out.push({
-      start, index, month, heat: HEAT[month], kind: slot.kind, label: slot.label, isToday, reel, idea, groups,
+      start, date, index, month, heat: HEAT[month], kind: slot.kind, label: slot.label, isToday, reel, idea, groups,
     });
   }
   return out;

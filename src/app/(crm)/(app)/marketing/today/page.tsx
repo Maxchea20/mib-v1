@@ -23,11 +23,17 @@ const nowMs = () => Date.now();
 export default async function TodayPage() {
   const supabase = await createClient();
 
-  const [{ data: rows, error: listingsError }, { data: buyers }, { data: log, error: logError }] = await Promise.all([
+  const [{ data: rows, error: listingsError }, { data: buyers }, { data: log, error: logError }, { data: calTicks }] = await Promise.all([
     supabase.from("properties").select("*, property_photos(photo_type, image_url, sort_order)").order("id", { ascending: true }),
     supabase.from("buyers").select("*").eq("purpose", "Buy"),
     supabase.from("share_log").select("id, property_id, idea_key, platform, shared_at").order("shared_at", { ascending: false }).limit(600),
+    // reels ticked on the Posting calendar count as shared here too (no platform is recorded for them)
+    supabase.from("calendar_ticks").select("day, item_key").like("item_key", "reel:%").lte("day", new Date(nowMs() + 8 * 3_600_000).toISOString().slice(0, 10)).limit(600),
   ]);
+  const calendarShares: ShareEntry[] = (calTicks ?? []).flatMap((t: { day: string; item_key: string }) => {
+    const id = Number(t.item_key.slice(5));
+    return Number.isInteger(id) ? [{ property_id: id, idea_key: null, platform: "calendar", shared_at: `${t.day}T12:00:00+08:00` }] : [];
+  });
 
   if (listingsError) console.error("Today listings error:", listingsError);
 
@@ -84,7 +90,7 @@ export default async function TodayPage() {
         </div>
       </div>
 
-      <TodayBoard listings={listings} history={(log ?? []) as ShareEntry[]} historyReady={!logError} serverNow={nowMs()} />
+      <TodayBoard listings={listings} history={[...((log ?? []) as ShareEntry[]), ...calendarShares]} historyReady={!logError} serverNow={nowMs()} />
     </div>
   );
 }
