@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { buildCalendar, notReady, type CalDay, type CalListing, type CalPick } from "@/lib/postCalendar";
+import { supabase } from "@/lib/supabase";
+import { buildCalendar, notReady, type CalDay, type CalListing, type CalPick, type CalTick } from "@/lib/postCalendar";
 import { ALERT_STYLE, MONTH_ALERTS } from "@/lib/dealTiming";
 import { MONTHS_FULL, colorOf, levelOf } from "@/lib/yearPlan";
 import { placeOf, priceText } from "@/lib/shareKit";
@@ -26,6 +27,27 @@ function dateText(start: number): string {
   return new Date(start + 8 * 3_600_000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
+type Toggle = (day: CalDay<CalendarListing>, items: { key: string; on: boolean }[]) => void;
+
+function TickBox({ checked, partial, locked, label, onClick }: { checked: boolean; partial?: boolean; locked?: boolean; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={partial ? "mixed" : checked}
+      aria-label={label}
+      title={locked ? "Already recorded by the system" : label}
+      disabled={locked}
+      onClick={onClick}
+      className={`grid h-8 w-8 flex-none place-items-center rounded-lg border-2 text-base font-extrabold transition ${
+        checked ? "border-green-600 bg-green-600 text-white" : partial ? "border-green-600 bg-green-100 text-green-700" : "border-stone-400 bg-white text-transparent hover:border-stone-600"
+      } ${locked ? "opacity-70" : ""}`}
+    >
+      {partial && !checked ? "–" : "✓"}
+    </button>
+  );
+}
+
 function SeasonChip({ pick }: { pick: CalPick<CalendarListing> }) {
   return (
     <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-[#0a1020]" style={{ background: colorOf(pick.seasonScore) }}>
@@ -34,7 +56,7 @@ function SeasonChip({ pick }: { pick: CalPick<CalendarListing> }) {
   );
 }
 
-function PickRow({ pick, lane }: { pick: CalPick<CalendarListing>; lane: "reel" | "groups" }) {
+function PickRow({ pick, lane, onTick, canTick }: { pick: CalPick<CalendarListing>; lane: "reel" | "groups"; onTick: () => void; canTick: boolean }) {
   const l = pick.listing;
   const id = l.id;
   return (
@@ -44,7 +66,7 @@ function PickRow({ pick, lane }: { pick: CalPick<CalendarListing>; lane: "reel" 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <Link href={`/listings/${id}`} className="truncate text-sm font-bold text-stone-900 underline-offset-2 hover:underline">{l.title || `Listing ${id}`}</Link>
-          {pick.done && <span className="rounded-full bg-green-600 px-2 py-0.5 text-[10px] font-bold text-white">✓ DONE</span>}
+          {pick.done && <span className="rounded-full bg-green-600 px-2 py-0.5 text-[10px] font-bold text-white">{pick.status === "scheduled" ? "✓ SCHEDULED" : "✓ POSTED"}</span>}
         </div>
         <p className="truncate text-xs text-stone-600">{priceText(l, "en")}{placeOf(l) ? ` · ${placeOf(l)}` : ""}</p>
         <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -64,12 +86,26 @@ function PickRow({ pick, lane }: { pick: CalPick<CalendarListing>; lane: "reel" 
           </div>
         )}
       </div>
+      <TickBox
+        checked={pick.done}
+        locked={pick.source === "history" || !canTick}
+        label={pick.done ? "Untick: not posted" : "Tick: I posted or scheduled this"}
+        onClick={onTick}
+      />
     </div>
   );
 }
 
-function DayCard({ day, big }: { day: CalDay<CalendarListing>; big?: boolean }) {
+function DayCard({ day, big, onToggle, canTick }: { day: CalDay<CalendarListing>; big?: boolean; onToggle: Toggle; canTick: boolean }) {
   const hasWork = day.kind !== "rest";
+  const items: { key: string; done: boolean; locked: boolean }[] = [
+    ...(day.reel ? [{ key: day.reel.key, done: day.reel.done, locked: day.reel.source === "history" }] : []),
+    ...(day.idea ? [{ key: day.idea.key, done: day.idea.done, locked: day.idea.source === "history" }] : []),
+    ...day.groups.map((g) => ({ key: g.key, done: g.done, locked: g.source === "history" })),
+  ];
+  const doneCount = items.filter((i) => i.done).length;
+  const allDone = items.length > 0 && doneCount === items.length;
+  const one = (key: string, done: boolean) => onToggle(day, [{ key, on: !done }]);
   return (
     <div className={`${card} ${day.isToday ? "ring-2 ring-[var(--copper)]" : ""}`}>
       <div className="flex items-center justify-between gap-2">
@@ -79,15 +115,33 @@ function DayCard({ day, big }: { day: CalDay<CalendarListing>; big?: boolean }) 
           </p>
           <p className="text-[11px] text-stone-500">{MONTHS_FULL[day.month]} heat {day.heat}</p>
         </div>
-        <span className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a1020]" style={{ background: colorOf(day.heat) }}>{levelOf(day.heat).label}</span>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-[#0a1020]" style={{ background: colorOf(day.heat) }}>{levelOf(day.heat).label}</span>
+        </div>
       </div>
+
+      {items.length > 0 && (
+        <div className="mt-3 flex items-center gap-3 rounded-xl bg-stone-100 px-3 py-2">
+          <TickBox
+            checked={allDone}
+            partial={doneCount > 0 && !allDone}
+            locked={!canTick || items.every((i) => i.locked)}
+            label={allDone ? "Untick all for this day" : "Tick all for this day"}
+            onClick={() => onToggle(day, items.filter((i) => !i.locked).map((i) => ({ key: i.key, on: !allDone })))}
+          />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-stone-900">{allDone ? "All done for this day" : "Tick all for this day"}</p>
+            <p className="text-[11px] text-stone-600">{doneCount} of {items.length} {day.isToday ? "posted" : "posted or scheduled"}</p>
+          </div>
+        </div>
+      )}
 
       {!hasWork && <p className="mt-3 rounded-xl bg-stone-100 p-3 text-sm text-stone-700">Rest day. Catch up on anything you missed, or switch off.</p>}
 
       {day.kind === "listing" && (
         <div className="mt-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">🎬 Reel</p>
-          {day.reel ? <PickRow pick={day.reel} lane="reel" /> : <p className="mt-2 text-sm text-stone-600">No listing is ready for a reel. Check the list below.</p>}
+          {day.reel ? <PickRow pick={day.reel} lane="reel" canTick={canTick} onTick={() => one(day.reel!.key, day.reel!.done)} /> : <p className="mt-2 text-sm text-stone-600">No listing is ready for a reel. Check the list below.</p>}
         </div>
       )}
 
@@ -95,9 +149,19 @@ function DayCard({ day, big }: { day: CalDay<CalendarListing>; big?: boolean }) 
         <div className="mt-3">
           <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">💡 Tip or idea</p>
           <div className={`mt-2 rounded-xl border p-3 ${day.idea.done ? "border-green-300 bg-green-50" : "border-stone-200 bg-stone-50"}`}>
-            <p className="text-sm font-bold text-stone-900">{day.idea.idea.title} {day.idea.done && <span className="rounded-full bg-green-600 px-2 py-0.5 text-[10px] font-bold text-white">✓ DONE</span>}</p>
-            <p className="mt-0.5 text-xs text-stone-600">{day.idea.idea.how}</p>
-            {day.isToday && !day.idea.done && <Link href="/marketing/today" className={`${btnPri} mt-2`}>Open today&apos;s idea</Link>}
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-stone-900">{day.idea.idea.title} {day.idea.done && <span className="rounded-full bg-green-600 px-2 py-0.5 text-[10px] font-bold text-white">{day.idea.status === "scheduled" ? "✓ SCHEDULED" : "✓ POSTED"}</span>}</p>
+                <p className="mt-0.5 text-xs text-stone-600">{day.idea.idea.how}</p>
+                {day.isToday && !day.idea.done && <Link href="/marketing/today" className={`${btnPri} mt-2`}>Open today&apos;s idea</Link>}
+              </div>
+              <TickBox
+                checked={day.idea.done}
+                locked={day.idea.source === "history" || !canTick}
+                label={day.idea.done ? "Untick: not posted" : "Tick: I posted or scheduled this"}
+                onClick={() => one(day.idea!.key, day.idea!.done)}
+              />
+            </div>
           </div>
         </div>
       )}
@@ -106,16 +170,45 @@ function DayCard({ day, big }: { day: CalDay<CalendarListing>; big?: boolean }) 
         <div className="mt-4">
           <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">👥 Facebook groups · {day.groups.length}</p>
           {day.groups.length === 0 && <p className="mt-2 text-sm text-stone-600">No listing is ready for groups.</p>}
-          {day.groups.map((g) => <PickRow key={g.listing.id} pick={g} lane="groups" />)}
+          {day.groups.map((g) => <PickRow key={g.listing.id} pick={g} lane="groups" canTick={canTick} onTick={() => one(g.key, g.done)} />)}
         </div>
       )}
     </div>
   );
 }
 
-export default function PostCalendar({ listings, shareHistory, fbHistory, serverNow }: { listings: CalendarListing[]; shareHistory: ShareEntry[]; fbHistory: FbEntry[]; serverNow: number }) {
+export default function PostCalendar({ listings, shareHistory, fbHistory, serverNow, ticks: initialTicks, ticksReady }: { listings: CalendarListing[]; shareHistory: ShareEntry[]; fbHistory: FbEntry[]; serverNow: number; ticks: CalTick[]; ticksReady: boolean }) {
   const [perDay, setPerDay] = useState(3);
-  const days = useMemo(() => buildCalendar({ listings, shareHistory, fbHistory, now: serverNow, days: 28, groupsPerDay: perDay }), [listings, shareHistory, fbHistory, serverNow, perDay]);
+  const [ticks, setTicks] = useState<CalTick[]>(initialTicks);
+  const [error, setError] = useState("");
+  const days = useMemo(() => buildCalendar({ listings, shareHistory, fbHistory, now: serverNow, days: 28, groupsPerDay: perDay, ticks }), [listings, shareHistory, fbHistory, serverNow, perDay, ticks]);
+
+  // Ticking saves right away. A tick on a day after today is "scheduled", today or earlier is "posted".
+  const toggle: Toggle = async (day, items) => {
+    if (!ticksReady || items.length === 0) return;
+    const status: CalTick["status"] = day.isToday ? "posted" : "scheduled";
+    const before = ticks;
+    const on = items.filter((i) => i.on).map((i) => i.key);
+    const off = items.filter((i) => !i.on).map((i) => i.key);
+    setTicks((cur) => [
+      ...cur.filter((t) => !(t.day === day.date && (on.includes(t.item_key) || off.includes(t.item_key)))),
+      ...on.map((item_key) => ({ day: day.date, item_key, status })),
+    ]);
+    setError("");
+    try {
+      if (on.length) {
+        const { error: e } = await supabase.from("calendar_ticks").upsert(on.map((item_key) => ({ day: day.date, item_key, status })), { onConflict: "day,item_key" });
+        if (e) throw e;
+      }
+      if (off.length) {
+        const { error: e } = await supabase.from("calendar_ticks").delete().eq("day", day.date).in("item_key", off);
+        if (e) throw e;
+      }
+    } catch {
+      setTicks(before);
+      setError("The tick could not be saved. Check your connection and try again.");
+    }
+  };
   const blocked = useMemo(() => notReady(listings), [listings]);
   const [today, ...rest] = days;
   const weeks: CalDay<CalendarListing>[][] = [];
@@ -149,7 +242,14 @@ export default function PostCalendar({ listings, shareHistory, fbHistory, server
         <p className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">No listing is ready to post yet. A listing needs to be Available, public on the website, and have at least 3 photos.</p>
       )}
 
-      <DayCard day={today} big />
+      {!ticksReady && (
+        <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          The tick boxes need one more setup step. Run <b>supabase/audit/17_calendar_ticks.sql</b> in the Supabase SQL Editor, then reload this page.
+        </p>
+      )}
+      {error && <p className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+
+      <DayCard day={today} big onToggle={toggle} canTick={ticksReady} />
 
       {weeks.map((w, i) => (
         <section key={i}>
@@ -157,7 +257,7 @@ export default function PostCalendar({ listings, shareHistory, fbHistory, server
             {i === 0 ? "Next 6 days" : `Week of ${dateText(w[0].start)}`}
           </h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {w.map((d) => <DayCard key={d.start} day={d} />)}
+            {w.map((d) => <DayCard key={d.start} day={d} onToggle={toggle} canTick={ticksReady} />)}
           </div>
         </section>
       ))}

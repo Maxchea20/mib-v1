@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCalendar, notReady, GROUP_COOLDOWN_DAYS } from "./postCalendar.ts";
+import { buildCalendar, notReady, dayKey, GROUP_COOLDOWN_DAYS } from "./postCalendar.ts";
 import { DAY_MS } from "./todayPlan.ts";
 
 const NOW = Date.parse("2026-12-14T04:00:00Z"); // Monday 12:00 Malaysia time
@@ -96,4 +96,53 @@ test("with few listings it still fills the days by reusing the ones shared longe
 test("date math: days are one day apart", () => {
   const c = build(many(5));
   assert.equal(c[1].start - c[0].start, DAY_MS);
+});
+
+test("a ticked pick stays on its day (even in the future) and shows its status", () => {
+  const ls = many(30);
+  const base = build(ls);
+  const day3 = base[3];
+  const pick = day3.groups[0];
+  const ticks = [{ day: day3.date, item_key: pick.key, status: "scheduled" }];
+  const c = build(ls, { ticks });
+  const g = c[3].groups.find((x) => x.listing.id === pick.listing.id);
+  assert.ok(g);
+  assert.equal(g.done, true);
+  assert.equal(g.source, "tick");
+  assert.equal(g.status, "scheduled");
+  assert.equal(c[3].groups.length, 3);
+  // the same listing is not planned again soon after
+  for (let i = 4; i < 3 + GROUP_COOLDOWN_DAYS; i++) assert.ok(!c[i].groups.some((x) => x.listing.id === pick.listing.id && !x.done));
+});
+
+test("a ticked reel pins that listing on its day and idea ticks pin the idea", () => {
+  const ls = many(12);
+  const base = build(ls);
+  const reelDay = base.find((d) => d.kind === "listing" && !d.isToday);
+  const ideaDay = base.find((d) => d.kind === "idea");
+  const chosen = ls[ls.length - 1];
+  const ticks = [
+    { day: reelDay.date, item_key: `reel:${chosen.id}`, status: "posted" },
+    { day: ideaDay.date, item_key: "idea:behind-the-scenes", status: "scheduled" },
+  ];
+  const c = build(ls, { ticks });
+  assert.equal(c.find((d) => d.date === reelDay.date).reel.listing.id, chosen.id);
+  assert.equal(c.find((d) => d.date === reelDay.date).reel.done, true);
+  const idea = c.find((d) => d.date === ideaDay.date).idea;
+  assert.equal(idea.idea.key, "behind-the-scenes");
+  assert.equal(idea.done, true);
+});
+
+test("ticks from earlier days count as history for the rotation", () => {
+  const ls = many(30);
+  const yesterday = dayKey(Date.parse("2026-12-13T04:00:00Z"));
+  const c = build(ls, { ticks: [{ day: yesterday, item_key: "groups:1", status: "posted" }] });
+  for (let i = 0; i < 5; i++) assert.ok(!c[i].groups.some((g) => g.listing.id === 1));
+});
+
+test("every pick carries its tick key", () => {
+  for (const d of build(many(12))) {
+    if (d.reel) assert.equal(d.reel.key, `reel:${d.reel.listing.id}`);
+    for (const g of d.groups) assert.equal(g.key, `groups:${g.listing.id}`);
+  }
 });
