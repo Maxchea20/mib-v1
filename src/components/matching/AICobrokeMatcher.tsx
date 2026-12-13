@@ -156,6 +156,7 @@ export default function AICobrokeMatcher() {
                             <span className="block"><span className="text-stone-400">wants</span> {r.wanted}</span>
                             <span className="block"><span className="text-stone-400">has</span>{" "}
                             <span className={r.status === "no" ? "font-semibold text-red-600" : r.status === "match" ? "font-semibold text-green-700" : ""}>{r.have}</span></span>
+                            {r.note && <span className="block text-xs font-semibold text-red-600">{r.note}</span>}
                           </span>
                         </li>
                       ))}
