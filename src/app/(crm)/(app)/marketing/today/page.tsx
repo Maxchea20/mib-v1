@@ -72,6 +72,9 @@ export default async function TodayPage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-stone-900">Today</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+        <Link href="/marketing/calendar" className="min-h-11 inline-flex items-center rounded-lg bg-stone-900 px-4 text-sm font-semibold text-white">
+          📅 Posting calendar
+        </Link>
         <Link href="/year-plan" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">
           See Year plan
         </Link>

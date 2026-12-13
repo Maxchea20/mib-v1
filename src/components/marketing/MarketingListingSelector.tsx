@@ -18,17 +18,20 @@ type FacebookGroup = {
 type Props = {
   listings: any[];
   facebookGroups: FacebookGroup[];
+  /** Opened from the posting calendar: start with this listing already chosen. */
+  initialListingId?: number | null;
 };
 
 export default function MarketingListingSelector({
   listings,
   facebookGroups,
+  initialListingId = null,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
 
   const [selectedId, setSelectedId] =
-    useState<number | null>(null);
+    useState<number | null>(initialListingId);
 
   const [platform, setPlatform] =
     useState("page");

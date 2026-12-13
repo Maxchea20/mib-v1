@@ -183,7 +183,8 @@ function getListingThumbnail(
 export default function MarketingTabs({
   listings,
   facebookGroups,
-}: Props) {
+  initialListingId = null,
+}: Props & { initialListingId?: number | null }) {
   const [activeTab, setActiveTab] =
     useState<
       "facebook" | "iproperty" | "google"
@@ -247,6 +248,7 @@ export default function MarketingTabs({
 
       {activeTab === "facebook" && (
         <MarketingListingSelector
+          initialListingId={initialListingId}
           listings={listings}
           facebookGroups={
             facebookGroups
