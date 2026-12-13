@@ -6,7 +6,9 @@ import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import MarketingTabs from "@/components/marketing/MarketingTabs";
 
-export default async function MarketingPage() {
+export default async function MarketingPage({ searchParams }: { searchParams: Promise<{ listing?: string }> }) {
+  const { listing } = await searchParams;
+  const initialListingId = Number.isInteger(Number(listing)) && Number(listing) > 0 ? Number(listing) : null;
   const supabase = await createClient();
 
   const [
@@ -70,6 +72,13 @@ export default async function MarketingPage() {
         </p>
 
         <Link
+          href="/marketing/calendar"
+          className="mt-4 mr-2 inline-flex min-h-11 items-center rounded-lg bg-stone-900 px-4 text-sm font-semibold text-white"
+        >
+          📅 Posting calendar
+        </Link>
+
+        <Link
           href="/marketing/today"
           className="mt-4 inline-flex min-h-11 items-center rounded-lg bg-[var(--copper)] px-4 text-sm font-semibold text-white"
         >
@@ -83,6 +92,7 @@ export default async function MarketingPage() {
       <MarketingTabs
   listings={listings ?? []}
   facebookGroups={facebookGroups ?? []}
+  initialListingId={initialListingId}
 />
 
     </div>

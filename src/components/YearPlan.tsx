@@ -275,6 +275,7 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
             </Link>
           ))}
         </div>
+        <Link href="/marketing/calendar" className="mt-3 mb-0 block rounded-xl bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] px-3 py-2.5 text-center text-sm font-bold text-[#111]">📅 Open the posting calendar →</Link>
         <button onClick={() => setSel((sel + 1) % 12)} className="mt-3 w-full rounded-xl border border-white/15 px-3 py-2 text-left text-xs text-[#c8c1b3]">
           <b className="text-white">Next: {MONTHS_FULL[(sel + 1) % 12]}.</b> {nextAlert.headline} →
         </button>
