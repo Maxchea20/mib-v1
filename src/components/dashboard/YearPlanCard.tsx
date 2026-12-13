@@ -6,12 +6,15 @@ import {
   HEAT, MONTHS, MONTHS_FULL, colorOf, levelOf, missionsFor, nextHot, pushAndEase, seasonFit,
   type SeasonListing,
 } from "@/lib/yearPlan";
+import { ALERT_STYLE, MONTH_ALERTS } from "@/lib/dealTiming";
 import { readTicks, subscribeTicks, writeTicks } from "@/lib/yearPlanTicks";
 
 export type DashListing = SeasonListing & { id: number; title: string | null; price: number | null; place: string | null };
 
 /** The Year plan at a glance: this month's heat, the month's missions and the listings that are in season. */
 export default function YearPlanCard({ month, serverNow, listings }: { month: number; serverNow: number; listings: DashListing[] }) {
+  const alert = MONTH_ALERTS[month];
+  const alertStyle = ALERT_STYLE[alert.kind];
   const level = levelOf(HEAT[month]);
   const { push, ease } = pushAndEase(month);
   const missions = missionsFor(month);
@@ -54,6 +57,13 @@ export default function YearPlanCard({ month, serverNow, listings }: { month: nu
           <div className="mt-4 flex flex-wrap gap-1.5">
             {push.map(([n, v]) => <span key={n} className="rounded-full border border-[#16a34a] bg-[#16a34a]/25 px-3 py-1 text-xs font-bold text-[#86efac]">Push {n} {v}</span>)}
             {ease.slice(0, 2).map(([n, v]) => <span key={n} className="rounded-full border border-[#ef4444] bg-[#ef4444]/25 px-3 py-1 text-xs font-bold text-[#fca5a5]">Ease {n} {v}</span>)}
+          </div>
+          <div className="mt-4 rounded-xl border p-3" style={{ borderColor: alertStyle.color, background: alertStyle.bg }}>
+            <p className="text-[10px] uppercase tracking-[0.16em]" style={{ color: alertStyle.color }}>⏰ Action alert · {alertStyle.label}</p>
+            <p className="mt-1 text-sm font-bold leading-snug">{alert.headline}</p>
+            {alert.actions.slice(0, 2).map((a, i) => (
+              <Link key={i} href={a.href} className="mt-1.5 flex items-center gap-2 text-xs text-[#c8c1b3]"><span style={{ color: alertStyle.color }}>{i + 1}.</span><span className="min-w-0 flex-1">{a.text}</span><span className="text-[#ffd27a]">›</span></Link>
+            ))}
           </div>
           <p className="mt-3 text-sm text-[#c8c1b3]">⏳ <b className="text-white">{MONTHS_FULL[hot.month]}</b> heats up in <b className="text-white">{hot.days}</b> days.</p>
           <Link href={`/year-plan?m=${month}`} className="mt-3 inline-block rounded-full bg-gradient-to-r from-[#ffd27a] to-[#ff7a4d] px-4 py-2 text-xs font-bold text-[#111]">See the full year →</Link>

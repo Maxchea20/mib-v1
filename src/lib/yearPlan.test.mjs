@@ -57,3 +57,26 @@ test("seasonBoost and myMonth", () => {
   assert.equal(seasonBoost(95), 0);
   assert.equal(myMonth(Date.UTC(2026, 11, 31, 17, 0)), 0); // 01:00 on 1 Jan in Malaysia
 });
+
+import { DEAL_TIMING, DEAL_TYPES, MONTH_ALERTS, dealsIn, dealTypeFor, nextTwelve } from "./dealTiming.ts";
+test("deal timing has 12 months for every type and 12 alerts", () => {
+  for (const t of DEAL_TYPES) assert.equal(DEAL_TIMING[t].length, 12);
+  assert.equal(MONTH_ALERTS.length, 12);
+  for (const a of MONTH_ALERTS) assert.equal(a.actions.length, 3);
+});
+test("March is strong for shops and factories", () => {
+  const s = dealsIn(2).strong.map((x) => x[0]);
+  assert.ok(s.includes("Shops / offices") && s.includes("Factories"));
+});
+test("nextTwelve starts at the given month and wraps", () => {
+  const r = nextTwelve(11);
+  assert.equal(r[0].month, 11);
+  assert.equal(r[1].month, 0);
+  assert.equal(r.length, 12);
+});
+test("dealTypeFor", () => {
+  assert.equal(dealTypeFor({ category: "Industrial", property_sub_type: "Semi-D Factory" }), "Factories");
+  assert.equal(dealTypeFor({ category: "Industrial", land_type: "land", property_sub_type: "Industrial Land" }), null);
+  assert.equal(dealTypeFor({ category: "Residential", property_sub_type: "Condominium" }), "Condo / flat");
+  assert.equal(dealTypeFor({ category: "Residential", property_sub_type: "Double Storey Terrace" }), "Terrace house");
+});

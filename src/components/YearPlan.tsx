@@ -7,6 +7,7 @@ import {
   CATEGORIES, HEAT, MONTHS, MONTHS_FULL, MONTH_EMOJI,
   colorOf, levelOf, missionsFor, nextHot, pushAndEase, ranked, seasonFit,
 } from "@/lib/yearPlan";
+import { ALERT_STYLE, DEAL_TIMING, DEAL_TYPES, MONTH_ALERTS, dealTypeFor, nextTwelve } from "@/lib/dealTiming";
 
 export type PlanListingRow = {
   id: number;
@@ -20,6 +21,14 @@ export type PlanListingRow = {
   property_sub_type: string | null;
   land_type: string | null;
 };
+
+function dealColor(v: number): string {
+  if (v >= 115) return "#22c55e";
+  if (v >= 105) return "#a3e635";
+  if (v >= 95) return "#facc15";
+  if (v >= 88) return "#fb923c";
+  return "#ef4444";
+}
 
 const HERO_BG: Record<string, string> = {
   hot: "linear-gradient(135deg,#0f3a2a,#1c5a2a)",
@@ -135,6 +144,12 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
   const prepare = fits.filter((x) => x.fit.score <= 92).sort((a, b) => a.fit.monthsToBest - b.fit.monthsToBest);
   const hot = nextHot(now);
   const hotTop = ranked(hot.month)[0];
+  const alert = MONTH_ALERTS[sel];
+  const alertStyle = ALERT_STYLE[alert.kind];
+  const nextAlert = MONTH_ALERTS[(sel + 1) % 12];
+  const mine: Record<string, number> = {};
+  for (const l of listings) { const t = dealTypeFor(l); if (t) mine[t] = (mine[t] ?? 0) + 1; }
+  const roadmap = nextTwelve(now.getMonth());
   const facFull = CATEGORIES["Factory sales"];
   const facPeak = facFull.indexOf(Math.max(...facFull));
 
@@ -244,6 +259,27 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
 
       <div className="contents lg:flex lg:flex-col lg:gap-4">
 
+      <div className="rounded-2xl border p-4 order-5 lg:order-none" style={{ borderColor: alertStyle.color, background: alertStyle.bg }}>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">⏰ Action alert · {MONTHS_FULL[sel]}{sel === now.getMonth() ? " (now)" : ""}</p>
+          <span className="rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tracking-widest text-[#0a1020]" style={{ background: alertStyle.color }}>{alertStyle.label}</span>
+        </div>
+        <h3 className="mt-2 text-lg font-bold leading-snug">{alert.headline}</h3>
+        <p className="mt-1 text-sm text-[#c8c1b3]">{alert.why}</p>
+        <div className="mt-3">
+          {alert.actions.map((a, i) => (
+            <Link key={i} href={a.href} className="mt-1.5 flex items-center gap-3 rounded-xl bg-[#0a1020]/60 px-3 py-2.5">
+              <span className="grid h-6 w-6 flex-none place-items-center rounded-full text-xs font-extrabold text-[#0a1020]" style={{ background: alertStyle.color }}>{i + 1}</span>
+              <span className="min-w-0 flex-1 text-sm font-semibold">{a.text}</span>
+              <span className="flex-none text-[#ffd27a]">›</span>
+            </Link>
+          ))}
+        </div>
+        <button onClick={() => setSel((sel + 1) % 12)} className="mt-3 w-full rounded-xl border border-white/15 px-3 py-2 text-left text-xs text-[#c8c1b3]">
+          <b className="text-white">Next: {MONTHS_FULL[(sel + 1) % 12]}.</b> {nextAlert.headline} →
+        </button>
+      </div>
+
       <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-5 lg:order-none">
         <div className="flex items-center justify-between">
           <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">Missions this month</p>
@@ -295,6 +331,50 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
       </div>
 
       <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-8 lg:order-none">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏘️ When deals happen · by property type</p>
+        <p className="mt-1 text-xs text-[#9aa6c2]">Real Kinta transactions 2012 to 2023. 100 = that type&apos;s normal month. Searches run about 2 months ahead of deals.</p>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[460px] border-separate border-spacing-y-1 text-center text-[10px]">
+            <thead>
+              <tr>
+                <th className="w-[92px]" />
+                {MONTHS.map((m, i) => (
+                  <th key={m} onClick={() => setSel(i)} className={`cursor-pointer pb-1 font-semibold ${i === sel ? "text-white" : "text-[#9aa6c2]"}`}>{m[0]}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {DEAL_TYPES.map((t) => (
+                <tr key={t}>
+                  <td className="pr-2 text-left text-[11px] font-semibold text-[#f6efe2]">
+                    {t}
+                    {mine[t] ? <span className="block text-[9px] font-normal text-[#ffd27a]">you have {mine[t]}</span> : null}
+                  </td>
+                  {DEAL_TIMING[t].map((v, i) => (
+                    <td key={i} className="p-0.5">
+                      <button
+                        onClick={() => setSel(i)}
+                        className="block h-7 w-full rounded font-extrabold text-[#0a1020]"
+                        style={{ background: dealColor(v), outline: i === sel ? "2px solid #fff" : "none" }}
+                        aria-label={`${t} ${MONTHS[i]} ${v}`}
+                      >
+                        {v}
+                      </button>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-xs text-[#c8c1b3]">
+          In {MONTHS_FULL[sel]}: {DEAL_TYPES.filter((t) => DEAL_TIMING[t][sel] >= 108).join(", ") || "no type is clearly strong"}
+          {DEAL_TYPES.filter((t) => DEAL_TIMING[t][sel] >= 108).length === 1 ? " is strong. " : DEAL_TYPES.filter((t) => DEAL_TIMING[t][sel] >= 108).length ? " are strong. " : ". "}
+          {DEAL_TYPES.filter((t) => DEAL_TIMING[t][sel] <= 90).length ? `${DEAL_TYPES.filter((t) => DEAL_TIMING[t][sel] <= 90).join(", ")} ${DEAL_TYPES.filter((t) => DEAL_TIMING[t][sel] <= 90).length === 1 ? "is" : "are"} slow.` : "Nothing is clearly slow."}
+        </p>
+      </div>
+
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-8 lg:order-none">
         <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🏁 Heat race · {MONTHS_FULL[sel]}</p>
         {ranked(sel).map(([n, v]) => (
           <div key={`${sel}-${n}`} className="mt-2.5 text-xs">
@@ -309,6 +389,23 @@ export default function YearPlan({ listings, initialMonth }: { listings: PlanLis
             </div>
           </div>
         ))}
+      </div>
+      <div className="rounded-2xl border border-[#26345a] bg-[#121b31] p-4 order-10 lg:order-none">
+        <p className="text-[10px] uppercase tracking-[0.16em] text-[#9aa6c2]">🗓️ Your next 12 months · starting {MONTHS_FULL[now.getMonth()]} {now.getFullYear()}</p>
+        {roadmap.map(({ month, alert: a }) => {
+          const st = ALERT_STYLE[a.kind];
+          const yr = now.getFullYear() + (month < now.getMonth() ? 1 : 0);
+          return (
+            <button key={month} onClick={() => setSel(month)} className={`mt-2 flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left ${month === sel ? "bg-[#18233f] ring-1 ring-white/40" : "bg-[#18233f]/60"}`}>
+              <span className="w-12 flex-none text-center text-[11px] font-bold text-[#9aa6c2]">{MONTHS[month]}<small className="block text-[9px] font-normal">{yr}</small></span>
+              <span className="min-w-0 flex-1">
+                <b className="block text-sm leading-snug">{a.headline}</b>
+                <small className="text-[11px] text-[#9aa6c2]">{a.actions[0].text}</small>
+              </span>
+              <span className="flex-none rounded-full px-2 py-0.5 text-[9px] font-extrabold tracking-wider text-[#0a1020]" style={{ background: st.color }}>{st.label}</span>
+            </button>
+          );
+        })}
       </div>
       </div>
       </div>
