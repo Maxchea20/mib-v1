@@ -11,6 +11,7 @@ import AIFacebookContentButton from "@/components/ai/AIFacebookContentButton";
 import AIDescriptionButton from "@/components/ai/AIDescriptionButton";
 import AIHighlightsButton from "@/components/ai/AIHighlightsButton";
 import AIDesignTab from "@/components/ai/AIDesignTab";
+import HookPosterTab from "@/components/ai/HookPosterTab";
 import QuickVideoTab from "@/components/ai/QuickVideoTab";
 import PublicToggle from "@/components/listings/PublicToggle";
 import ShareKit from "@/components/listings/ShareKit";
@@ -222,6 +223,7 @@ export default async function ListingProfilePage({ params }: Props) {
         aiDesign={<AIDesignTab key={`ai-design-${listing.id}`} listing={listing} />}
         aiVideo={<QuickVideoTab key={`quick-video-${listing.id}`} listing={listing} />}
         share={<ShareKit key={`share-${listing.id}`} listing={listing} />}
+        hook={<HookPosterTab key={`hook-${listing.id}`} listing={listing} />}
       />
 
       <div className="mt-4 sm:mt-6"><AIFacebookContentButton listing={listing} /></div>

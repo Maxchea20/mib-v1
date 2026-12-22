@@ -75,6 +75,13 @@ export default function MobileSidebar({ open, onClose }: Props) {
             Posting calendar
           </Link>
           <Link
+            href="/marketing/hook"
+            onClick={onClose}
+            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
+          >
+            Hook poster
+          </Link>
+          <Link
             href="/marketing/old-posts"
             onClick={onClose}
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"

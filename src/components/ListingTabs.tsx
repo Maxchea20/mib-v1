@@ -9,6 +9,7 @@ type Props = {
   aiDesign: React.ReactNode;
   aiVideo: React.ReactNode;
   share?: React.ReactNode;
+  hook?: React.ReactNode;
 };
 
 export default function ListingTabs({
@@ -17,11 +18,12 @@ export default function ListingTabs({
   aiDesign,
   aiVideo,
   share,
+  hook,
 }: Props) {
   // a link such as /listings/12?tab=share opens that tab
   const wanted = useSearchParams().get("tab");
-  const [tab, setTab] = useState<"details" | "gallery" | "ai" | "video" | "share">(
-    wanted === "gallery" || wanted === "ai" || wanted === "video" || (wanted === "share" && share) ? wanted : "details"
+  const [tab, setTab] = useState<"details" | "gallery" | "ai" | "video" | "share" | "hook">(
+    wanted === "gallery" || wanted === "ai" || wanted === "video" || (wanted === "share" && share) || (wanted === "hook" && hook) ? wanted : "details"
   );
 
   const tabs = [
@@ -30,12 +32,13 @@ export default function ListingTabs({
     { id: "ai" as const, label: "Design" },
     { id: "video" as const, label: "Video" },
     ...(share ? [{ id: "share" as const, label: "Share" }] : []),
+    ...(hook ? [{ id: "hook" as const, label: "Hook" }] : []),
   ];
 
   return (
     <div className="w-full min-w-0">
       <div className="surface mb-4 overflow-hidden">
-        <div className={`grid ${share ? "grid-cols-5" : "grid-cols-4"}`}>
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
           {tabs.map((item) => {
             const active = tab === item.id;
             return (
@@ -62,6 +65,7 @@ export default function ListingTabs({
         {tab === "ai" && aiDesign}
         {tab === "video" && aiVideo}
         {tab === "share" && share}
+        {tab === "hook" && hook}
       </div>
     </div>
   );
