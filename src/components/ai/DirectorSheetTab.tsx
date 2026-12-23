@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { HOOK_STYLES } from "@/lib/hookPoster";
-import { canMakeScene, estimateUsd } from "@/lib/sceneVideo";
+import { canMakeScene, planScene } from "@/lib/sceneVideo";
 import { LANGS, LENGTHS, avatarToolText, flowPrompt, sheetText, type Lang, type Scene, type Sheet } from "@/lib/director";
 
 /*
@@ -18,7 +18,7 @@ const field = "min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 
 const chip = (on: boolean) => `min-h-10 rounded-full border px-4 text-sm font-semibold ${on ? "border-transparent bg-[var(--copper)] text-white" : "border-stone-300 bg-white text-stone-800"}`;
 const btn = "min-h-10 rounded-lg border border-stone-300 bg-white px-3 text-xs font-bold text-stone-800";
 
-type Clip = { state: "confirm" | "working" | "done" | "failed"; url?: string; error?: string; usd?: number };
+type Clip = { state: "confirm" | "working" | "done" | "failed"; url?: string; error?: string; credits?: number; voice?: boolean };
 
 /** The server sometimes answers with a web page (a crash or time-out) instead of JSON: say that plainly. */
 async function readJson(res: Response): Promise<{ success?: boolean; error?: string; id?: string; url?: string; status?: string }> {
@@ -83,7 +83,7 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
     setClips((cur) => ({ ...cur, [n]: c }));
   }
 
-  /** Starts one scene with OpenAI, then asks every few seconds until the clip is ready. */
+  /** Starts one scene with Runway, then asks every few seconds until the clip is ready. */
   async function makeScene(s: Scene, photoUrl: string, photoLabel: string) {
     setClip(s.n, { state: "working" });
     try {
@@ -99,7 +99,7 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
         const res = await fetch(`/api/ai/scene-video?id=${encodeURIComponent(started.id ?? "")}&listingId=${listing?.id ?? ""}`);
         const data = await readJson(res);
         if (!res.ok || !data.success) throw new Error(data.error || "Could not check the video.");
-        if (data.status === "failed") throw new Error(data.error || "OpenAI could not make this scene.");
+        if (data.status === "failed") throw new Error(data.error || "Runway could not make this scene.");
         if (data.status === "completed") {
           setClip(s.n, { state: "done", url: data.url });
           return;
@@ -196,14 +196,14 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
                   <button type="button" className={btn} onClick={() => void copy(`a${s.n}`, avatarToolText(s, label))}>{copied === `a${s.n}` ? "Copied" : "Copy for HeyGen-type tool"}</button>
                   {s.kind !== "hook" && <button type="button" className={btn} onClick={() => void copy(`f${s.n}`, flowPrompt(s, label))}>{copied === `f${s.n}` ? "Copied" : "Copy for Google Flow"}</button>}
                   {listing && photo && canMakeScene(s) && (!clips[s.n] || clips[s.n].state === "failed" || clips[s.n].state === "done") && (
-                    <button type="button" className="min-h-10 rounded-lg bg-[var(--copper)] px-3 text-xs font-bold text-white" onClick={() => setClip(s.n, { state: "confirm", usd: estimateUsd("sora-2", s.seconds) })}>
-                      {clips[s.n]?.state === "done" ? "Make it again with OpenAI" : "Make this scene with OpenAI"}
+                    <button type="button" className="min-h-10 rounded-lg bg-[var(--copper)] px-3 text-xs font-bold text-white" onClick={() => setClip(s.n, { state: "confirm", credits: planScene(s).credits, voice: planScene(s).audio })}>
+                      {clips[s.n]?.state === "done" ? "Make it again with Runway" : "Make this scene with Runway"}
                     </button>
                   )}
                 </div>
                 {clips[s.n]?.state === "confirm" && (
                   <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-                    This costs about <b>US${clips[s.n].usd?.toFixed(2)}</b> (an estimate; OpenAI charges per second). One scene only. Make it?
+                    This costs about <b>{clips[s.n].credits} Runway credits</b> (an estimate){clips[s.n].voice ? ", and the presenter speaks the line" : ", motion only, no voice"}. One scene only. Make it?
                     <div className="mt-2 flex gap-2">
                       <button type="button" className="min-h-10 rounded-lg bg-[var(--copper)] px-4 text-xs font-bold text-white" onClick={() => void makeScene(s, photo!.image_url!, label)}>Yes, make it</button>
                       <button type="button" className={btn} onClick={() => setClip(s.n, { state: "failed" })}>Cancel</button>
