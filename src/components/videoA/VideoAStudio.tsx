@@ -70,6 +70,7 @@ export default function VideoAStudio({ listings, initialId = null }: { listings:
         )}
       </div>
       <Presenter />
+      <PresenterVoice />
       {listing && <Production key={listing.id} listing={listing} />}
     </div>
   );
@@ -127,6 +128,115 @@ function Presenter() {
           </label>
         )}
       </div>
+      {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------- your voice */
+
+function PresenterVoice() {
+  const [voice, setVoice] = useState<{ id: string; status: string } | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [text, setText] = useState("Welcome to this property in Ipoh. I am Max Chea, and I will show you around.");
+  const [test, setTest] = useState<{ state: "idle" | "working" | "done" | "failed"; note?: string; url?: string }>({ state: "idle" });
+
+  const load = useCallback(async () => {
+    const d = await api<{ voice: { id: string; status: string } | null }>("/api/video-a/voice");
+    if (d.error) setError(d.error);
+    else setVoice(d.voice);
+    setLoaded(true);
+    return d.voice ?? null;
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { void load(); }, [load]);
+
+  const ready = voice?.status === "READY";
+  useEffect(() => {
+    if (!voice || ready || voice.status === "FAILED") return;
+    const t = setTimeout(() => { void load(); }, 6000);
+    return () => clearTimeout(t);
+  }, [voice, ready, load]);
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    setBusy(true); setError("");
+    const form = new FormData();
+    form.append("file", file);
+    const d = await api("/api/video-a/voice", { method: "POST", body: form });
+    if (d.error) setError(d.error);
+    await load();
+    setBusy(false);
+  }
+  async function remove() {
+    setBusy(true); setError("");
+    const d = await api("/api/video-a/voice", { method: "DELETE" });
+    if (d.error) setError(d.error);
+    setTest({ state: "idle" });
+    await load();
+    setBusy(false);
+  }
+  async function tryVoice() {
+    setTest({ state: "working", note: "Preparing your talking avatar…" });
+    try {
+      const a = await api<{ avatar: { id: string; status: string } }>("/api/video-a/voice/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "avatar" }) });
+      if (a.error) throw new Error(a.error);
+      const avatarId = a.avatar.id;
+      for (let i = 0; i < 60; i++) {
+        const s = await api<{ status: string; error?: string }>(`/api/video-a/voice/test?avatar=${avatarId}`);
+        if (s.error) throw new Error(s.error);
+        if (s.status === "READY") break;
+        if (s.status === "FAILED") throw new Error("Runway could not build the avatar from your photo. Try a clearer front-facing photo.");
+        await sleep(5000);
+      }
+      setTest({ state: "working", note: "Making the talking video in your voice…" });
+      const v = await api<{ taskId: string }>("/api/video-a/voice/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "video", avatarId, text }) });
+      if (v.error) throw new Error(v.error);
+      for (let i = 0; i < 90; i++) {
+        await sleep(6000);
+        const s = await api<{ status: string; url?: string; error?: string }>(`/api/video-a/voice/test?task=${v.taskId}`);
+        if (s.error) throw new Error(s.error);
+        if (s.status === "failed") throw new Error("Runway could not make the video.");
+        if (s.status === "done" && s.url) { setTest({ state: "done", url: s.url }); return; }
+      }
+      throw new Error("It is taking too long. Try again in a few minutes.");
+    } catch (e) {
+      setTest({ state: "failed", note: e instanceof Error ? e.message : "The test failed." });
+    }
+  }
+
+  return (
+    <div className={card}>
+      <p className="mb-1 text-xs font-bold uppercase tracking-wider text-stone-500">2b · Your voice</p>
+      <p className="mb-3 text-sm text-stone-700">Upload one recording of you speaking naturally (30 seconds to 2 minutes, quiet room, no music). Runway learns your voice from it. It is kept private.</p>
+      {!loaded && <p className="text-sm text-stone-500">Checking…</p>}
+      {loaded && !voice && (
+        <label className={`${primary} inline-flex cursor-pointer items-center`}>
+          {busy ? "Uploading…" : "Upload my voice recording"}
+          <input type="file" accept="audio/*,video/mp4" className="hidden" disabled={busy} onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
+      )}
+      {voice && (
+        <div className="space-y-3">
+          <p className="text-sm">Your voice: <b className={ready ? "text-green-700" : "text-stone-700"}>{ready ? "Ready" : voice.status === "FAILED" ? "Failed" : "Learning… (a minute or two)"}</b></p>
+          {ready && (
+            <>
+              <textarea className={`${field} py-2`} rows={2} maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={primary} disabled={test.state === "working" || !text.trim()} onClick={() => void tryVoice()}>{test.state === "working" ? "Working…" : "Try my voice"}</button>
+                <button type="button" className={btn} disabled={busy || test.state === "working"} onClick={() => void remove()}>Delete my voice</button>
+              </div>
+              <p className="text-xs text-stone-500">The test uses your first presenter photo and costs a few Runway credits. Judge two things: does it sound like you, and does the mouth match?</p>
+            </>
+          )}
+          {!ready && <button type="button" className={btn} disabled={busy} onClick={() => void remove()}>Delete and start again</button>}
+          {test.state === "working" && <p className="text-sm text-stone-700">{test.note} This takes a minute or two. Keep this page open.</p>}
+          {test.state === "failed" && <p className="text-sm text-red-700">{test.note}</p>}
+          {test.state === "done" && test.url && <video src={test.url} controls playsInline className="max-h-[420px] rounded-lg bg-black" />}
+        </div>
+      )}
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
   );
