@@ -5,6 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/apiAuth";
 import { canMakeScene, clipSeconds, estimateUsd, scenePrompt, VIDEO_SIZE } from "@/lib/sceneVideo";
 import type { Scene } from "@/lib/director";
+import { parsePhotoUrl } from "@/lib/photoSize";
 
 export const maxDuration = 120;
 
@@ -44,9 +45,13 @@ export async function POST(request: Request) {
     if (!scene) return NextResponse.json({ success: false, error: "This scene cannot be made as a video." }, { status: 400 });
     if (!isOwnPhoto(photoUrl)) return NextResponse.json({ success: false, error: "Use one of the listing's own photos." }, { status: 400 });
 
-    const res = await fetch(photoUrl);
+    // Use the photo's vertical copy (made by the existing "vertical photos" feature) when there is one,
+    // because it already has the house composed for a tall frame. Otherwise use the original.
+    const p = parsePhotoUrl(photoUrl);
+    let res = p ? await fetch(`${p.base}${p.verticalPath}`).catch(() => null) : null;
+    if (!res?.ok) res = await fetch(photoUrl);
     if (!res.ok) return NextResponse.json({ success: false, error: "Could not load the photo." }, { status: 500 });
-    // The photo becomes the first frame, cropped to vertical.
+    // OpenAI needs the first frame to be exactly the video size.
     const frame = await sharp(Buffer.from(await res.arrayBuffer())).rotate().resize(720, 1280, { fit: "cover", position: "centre" }).jpeg({ quality: 92 }).toBuffer();
 
     const video = await openai.videos.create({
