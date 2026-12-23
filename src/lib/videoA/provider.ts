@@ -62,3 +62,17 @@ export const runway: VideoProvider = {
 };
 
 export const provider: VideoProvider = runway;
+
+/* ------------------------------------------------------------------ voices and talking avatars */
+
+/** Calls Runway and returns the parsed JSON, or throws a readable message. */
+export async function runwayCall<T = Record<string, unknown>>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown): Promise<T> {
+  if (!key()) throw new Error("The server cannot see a Runway key. Name it RUNWAYML_API_SECRET in Vercel (Production), then redeploy.");
+  const res = await fetch(`${RUNWAY}${path}`, { method, headers: headers(), ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  if (!res.ok) throw new Error(await failure(res));
+  const text = await res.text();
+  return (text ? JSON.parse(text) : {}) as T;
+}
+
+export const VOICE_NAME = "MIB presenter";
+export const AVATAR_NAME = "MIB presenter avatar";
