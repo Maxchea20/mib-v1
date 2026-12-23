@@ -146,6 +146,8 @@ function Production({ listing }: { listing: StudioListing }) {
   const [usedPhotos, setUsedPhotos] = useState<Picked[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const running = useRef(false);
+  const [working, setWorking] = useState<Record<string, boolean>>({});
+  const [sceneError, setSceneError] = useState<Record<string, string>>({});
 
   const loadJobs = useCallback(async () => {
     const d = await api<{ jobs: Job[] }>(`/api/video-a/jobs?propertyId=${listing.id}`);
@@ -182,16 +184,23 @@ function Production({ listing }: { listing: StudioListing }) {
   async function step(sceneId: string, body: Record<string, unknown> = {}) {
     return api<{ status: string; stage: string | null; needsApproval?: boolean; failed?: boolean; saved?: boolean }>(`/api/video-a/scenes/${sceneId}/step`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
-  /** Moves one scene forward until it is saved, fails, or needs your OK on the on-site picture. */
+  /** Moves one scene forward until it is saved, fails, or needs your OK on the on-site picture. Shows what happens. */
   async function drive(sceneId: string, body: Record<string, unknown> = {}) {
+    setWorking((w) => ({ ...w, [sceneId]: true }));
+    setSceneError((e) => ({ ...e, [sceneId]: "" }));
     let first = true;
-    for (let i = 0; i < 150; i++) {
-      const r = await step(sceneId, first ? body : { ...body, retry: false });
-      first = false;
-      await loadJobs();
-      if (r.error) return;
-      if (r.status === "completed" || r.status === "failed" || r.status === "merged" || r.needsApproval) return;
-      await sleep(6000);
+    try {
+      for (let i = 0; i < 150; i++) {
+        const r = await step(sceneId, first ? body : { ...body, retry: false });
+        first = false;
+        await loadJobs();
+        if (r.error) { setSceneError((e) => ({ ...e, [sceneId]: r.error as string })); return; }
+        if (r.status === "completed" || r.status === "failed" || r.status === "merged" || r.needsApproval) return;
+        await sleep(6000);
+      }
+      setSceneError((e) => ({ ...e, [sceneId]: "It is taking too long. Press the button again to keep checking." }));
+    } finally {
+      setWorking((w) => ({ ...w, [sceneId]: false }));
     }
   }
   async function runAll(job: Job) {
@@ -321,10 +330,11 @@ function Production({ listing }: { listing: StudioListing }) {
                         <span className="font-bold text-stone-900">Scene {s.n}</span>
                         <span className="text-xs text-stone-500">{talking ? `you present · ${s.spec.line ? `“${s.spec.line}”` : ""}` : "property"}</span>
                         <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "failed" ? "bg-red-100 text-red-800" : s.status === "completed" ? "bg-green-100 text-green-800" : "bg-stone-100 text-stone-700"}`}>
-                          {s.stage === "frame_done" && s.status === "processing" ? "Check your picture" : STATUS_TEXT[s.status] ?? s.status}
+                          {working[s.id] ? "Working" : s.stage === "frame_done" && s.status === "processing" ? "Check your picture" : STATUS_TEXT[s.status] ?? s.status}
                         </span>
                       </div>
-                      {s.error_message && <p className="mt-1 text-xs text-red-700">{s.error_message}</p>}
+                      {working[s.id] && <p className="mt-1 text-xs text-stone-600">{s.spec.kind !== "photo" && !s.frame_url ? "Making the picture of you at the property… this takes up to a minute. Keep this page open." : "Working on it… keep this page open."}</p>}
+                      {(sceneError[s.id] || s.error_message) && <p className="mt-1 text-xs text-red-700">{sceneError[s.id] || s.error_message}</p>}
                       {s.frame_url && s.status !== "completed" && (
                         <div className="mt-2">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -336,12 +346,12 @@ function Production({ listing }: { listing: StudioListing }) {
                       <div className="mt-2 flex flex-wrap gap-2">
                         {s.stage === "frame_done" && s.status === "processing" && (
                           <>
-                            <button type="button" className={primary} disabled={busy !== ""} onClick={() => void drive(s.id, { approveFrame: true })}>Looks like me: make the video</button>
-                            <button type="button" className={btn} disabled={busy !== ""} onClick={() => void drive(s.id, { newFrame: true })}>Try another picture</button>
+                            <button type="button" className={primary} disabled={busy !== "" || !!working[s.id]} onClick={() => void drive(s.id, { approveFrame: true })}>{working[s.id] ? "Working…" : "Looks like me: make the video"}</button>
+                            <button type="button" className={btn} disabled={busy !== "" || !!working[s.id]} onClick={() => void drive(s.id, { newFrame: true })}>Try another picture</button>
                           </>
                         )}
-                        {s.status === "failed" && <button type="button" className={btn} disabled={busy !== ""} onClick={() => void drive(s.id, { retry: true, approveFrame: s.stage === "frame_done" })}>Retry this scene</button>}
-                        {s.status === "pending" && <button type="button" className={btn} disabled={busy !== ""} onClick={() => void drive(s.id)}>Make this scene</button>}
+                        {s.status === "failed" && <button type="button" className={btn} disabled={busy !== "" || !!working[s.id]} onClick={() => void drive(s.id, { retry: true, approveFrame: s.stage === "frame_done" })}>{working[s.id] ? "Working…" : "Retry this scene"}</button>}
+                        {s.status === "pending" && <button type="button" className={btn} disabled={busy !== "" || !!working[s.id]} onClick={() => void drive(s.id)}>{working[s.id] ? "Working…" : "Make this scene"}</button>}
                       </div>
                     </div>
                   );
