@@ -96,7 +96,7 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
       if (!start.ok || !started.success) throw new Error(started.error || "Could not start.");
       for (let i = 0; i < 120; i++) {
         await new Promise((r) => setTimeout(r, 6000));
-        const res = await fetch(`/api/ai/scene-video?id=${encodeURIComponent(started.id)}&listingId=${listing?.id ?? ""}`);
+        const res = await fetch(`/api/ai/scene-video?id=${encodeURIComponent(started.id ?? "")}&listingId=${listing?.id ?? ""}`);
         const data = await readJson(res);
         if (!res.ok || !data.success) throw new Error(data.error || "Could not check the video.");
         if (data.status === "failed") throw new Error(data.error || "OpenAI could not make this scene.");
