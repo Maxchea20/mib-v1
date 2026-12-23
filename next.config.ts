@@ -12,13 +12,9 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["ffmpeg-static"],
 
   outputFileTracingIncludes: {
-    // Video A: the joiner needs the ffmpeg program, and the scene step needs sharp's program files.
-    "/api/video-a/jobs/[id]/merge": ["./node_modules/ffmpeg-static/ffmpeg"],
-    "/api/video-a/scenes/[id]/step": [
-      "./node_modules/@img/sharp-linux-x64/**/*",
-      "./node_modules/@img/sharp-libvips-linux-x64/**/*",
-    ],
-    "/api/video-a/presenter": [
+    // Video A. Dynamic route names such as [id] are read as patterns, so match with * instead.
+    "/api/video-a/jobs/*/merge": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/video-a/**": [
       "./node_modules/@img/sharp-linux-x64/**/*",
       "./node_modules/@img/sharp-libvips-linux-x64/**/*",
     ],
