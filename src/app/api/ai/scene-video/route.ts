@@ -10,14 +10,16 @@ import type { Scene } from "@/lib/director";
 | ONE SCENE AS A RUNWAY VIDEO.
 | POST starts it (the real listing photo is the first frame) and returns the task id.
 | GET asks how it is going; when it is done the clip is saved to our storage.
-| The Runway key lives only in Vercel as RUNWAY_API_SECRET.
+| The Runway key lives only in Vercel (RUNWAYML_API_SECRET, or RUNWAY_API_SECRET / RUNWAY_API_KEY).
 */
 
 export const maxDuration = 120;
 
 const supabaseAdmin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
 const RUNWAY = "https://api.dev.runwayml.com/v1";
-const HEADERS = () => ({ Authorization: `Bearer ${process.env.RUNWAY_API_SECRET}`, "X-Runway-Version": "2024-11-06", "Content-Type": "application/json" });
+// Runway's own SDK calls it RUNWAYML_API_SECRET; accept the other likely names too.
+const KEY = () => (process.env.RUNWAYML_API_SECRET || process.env.RUNWAY_API_SECRET || process.env.RUNWAY_API_KEY || process.env.RUNWAY_KEY || "").trim();
+const HEADERS = () => ({ Authorization: `Bearer ${KEY()}`, "X-Runway-Version": "2024-11-06", "Content-Type": "application/json" });
 
 function isOwnPhoto(url: string) {
   const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -49,7 +51,7 @@ async function runwayError(res: Response) {
 export async function POST(request: Request) {
   const auth = await requireUser();
   if (!auth.user) return auth.response;
-  if (!process.env.RUNWAY_API_SECRET) return NextResponse.json({ success: false, error: "Runway is not set up yet: add RUNWAY_API_SECRET in Vercel, then redeploy." }, { status: 500 });
+  if (!KEY()) return NextResponse.json({ success: false, error: "The server cannot see a Runway key. Name it RUNWAYML_API_SECRET in Vercel (Production), then redeploy." }, { status: 500 });
 
   try {
     const body = await request.json();
@@ -90,7 +92,7 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   const auth = await requireUser();
   if (!auth.user) return auth.response;
-  if (!process.env.RUNWAY_API_SECRET) return NextResponse.json({ success: false, error: "Runway is not set up yet." }, { status: 500 });
+  if (!KEY()) return NextResponse.json({ success: false, error: "The server cannot see a Runway key." }, { status: 500 });
 
   try {
     const url = new URL(request.url);
