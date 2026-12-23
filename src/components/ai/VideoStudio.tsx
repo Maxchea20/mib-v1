@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import HookPosterTab from "@/components/ai/HookPosterTab";
 import DirectorSheetTab from "@/components/ai/DirectorSheetTab";
 
 /*
-| VIDEO STUDIO. One place for a video that opens with a hook poster and has you talking:
-|   step 1 the hook poster, step 2 the director sheet (script and scenes).
+| VIDEO STUDIO. The script and scenes for a video with you in it. A listing's hook poster lives in the listing's Design tab;
+| a topic video (no listing, like Zoning 101) makes its hook poster here, as step 1.
 | Pick a listing, or pick "A topic" for a video that is not about one property (Zoning 101).
 */
 
@@ -21,7 +22,7 @@ const label = (l: StudioListing) => [l.title || l.headline || `Listing ${l.id}`,
 export default function VideoStudio({ listings, initialId = null, locked = false }: { listings: StudioListing[]; initialId?: number | null; locked?: boolean }) {
   const [id, setId] = useState<number | null>(initialId && listings.some((l) => l.id === initialId) ? initialId : null);
   const [search, setSearch] = useState("");
-  const [step, setStep] = useState<"hook" | "director">("hook");
+  const [step, setStep] = useState<"hook" | "director">("director");
 
   const listing = listings.find((l) => l.id === id) ?? null;
   const q = search.trim().toLowerCase();
@@ -54,12 +55,23 @@ export default function VideoStudio({ listings, initialId = null, locked = false
         </div>
       )}
 
-      <div className="flex gap-2">
-        <button type="button" className={tabBtn(step === "hook")} onClick={() => setStep("hook")}>1 · Hook poster</button>
-        <button type="button" className={tabBtn(step === "director")} onClick={() => setStep("director")}>2 · Script and scenes</button>
-      </div>
-
-      {step === "hook" ? <HookPosterTab key={`hook-${id ?? "topic"}`} listing={listing} /> : <DirectorSheetTab key={`dir-${id ?? "topic"}`} listing={listing} />}
+      {listing ? (
+        <>
+          <p className="rounded-lg border border-stone-200 bg-white p-3 text-sm text-stone-700">
+            The hook poster for a listing is made in that listing&apos;s <b>Design</b> tab.{" "}
+            <Link href={`/listings/${listing.id}?tab=ai`} className="font-semibold underline">Open Design</Link>
+          </p>
+          <DirectorSheetTab key={`dir-${id}`} listing={listing} />
+        </>
+      ) : (
+        <>
+          <div className="flex gap-2">
+            <button type="button" className={tabBtn(step === "hook")} onClick={() => setStep("hook")}>1 · Hook poster</button>
+            <button type="button" className={tabBtn(step === "director")} onClick={() => setStep("director")}>2 · Script and scenes</button>
+          </div>
+          {step === "hook" ? <HookPosterTab key="hook-topic" listing={null} /> : <DirectorSheetTab key="dir-topic" listing={null} />}
+        </>
+      )}
     </div>
   );
 }
