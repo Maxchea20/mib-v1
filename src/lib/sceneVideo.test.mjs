@@ -1,29 +1,34 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clipSeconds, estimateUsd, scenePrompt, canMakeScene } from "./sceneVideo.ts";
+import { planScene, scenePrompt, canMakeScene } from "./sceneVideo.ts";
 
 const scene = { n: 2, seconds: 6, kind: "avatar", photo: 1, avatar: "right", cue: "point to the left", line: "This semi-D has 5 bedrooms.", onScreen: "" };
 
-test("clips are 4, 8 or 12 seconds", () => {
-  assert.equal(clipSeconds(2), "4");
-  assert.equal(clipSeconds(4), "4");
-  assert.equal(clipSeconds(6), "8");
-  assert.equal(clipSeconds(8), "8");
-  assert.equal(clipSeconds(9), "12");
+test("a scene with a spoken line uses the voice model and 4, 6 or 8 seconds", () => {
+  assert.deepEqual(planScene({ ...scene, seconds: 3 }).duration, 4);
+  assert.deepEqual(planScene(scene).duration, 6);
+  assert.deepEqual(planScene({ ...scene, seconds: 7 }).duration, 8);
+  const p = planScene(scene);
+  assert.equal(p.model, "veo3.1_fast");
+  assert.equal(p.audio, true);
+  assert.equal(p.credits, 90);
 });
 
-test("the estimate follows the clip length", () => {
-  assert.equal(estimateUsd("sora-2", 6), 0.8);
-  assert.equal(estimateUsd("sora-2-pro", 6), 2.4);
+test("a photo-only scene uses the motion model and 5 or 10 seconds", () => {
+  const p = planScene({ ...scene, kind: "photo", avatar: "none", line: "", seconds: 3 });
+  assert.equal(p.model, "gen4_turbo");
+  assert.equal(p.duration, 5);
+  assert.equal(p.credits, 25);
 });
 
-test("the prompt locks the photo and carries the exact line", () => {
+test("the prompt locks the photo, carries the exact line and fits Runway's limit", () => {
   const p = scenePrompt(scene, "Front");
   assert.ok(p.includes("first frame"));
   assert.ok(p.includes("Do not add, remove"));
   assert.ok(p.includes('"This semi-D has 5 bedrooms."'));
   assert.ok(p.includes("on the right of the frame"));
-  assert.ok(p.includes("8 seconds"));
+  assert.ok(p.includes("6 seconds"));
+  assert.ok(p.length <= 1000);
 });
 
 test("only a non-hook scene with a photo can be made", () => {
