@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import HookPosterTab from "@/components/ai/HookPosterTab";
 
 type Props = {
   listing: any;
@@ -489,6 +490,18 @@ export default function AIDesignTab({
 
         )}
 
+      </div>
+
+      {/* ===================================================== */}
+      {/* HOOK POSTER: the opening picture of a TikTok / Reel   */}
+      {/* ===================================================== */}
+
+      <div className="bg-white border rounded-xl shadow-sm p-4 sm:p-6">
+        <h2 className="text-2xl font-bold text-black">🎬 Hook poster</h2>
+        <p className="text-sm text-gray-500 mt-1 mb-4">
+          The first 2 seconds of a TikTok or Reel for this property: one big idea, you pointing at it, one action line. It is saved with the designs above.
+        </p>
+        <HookPosterTab key={`hook-${listing?.id}`} listing={listing} />
       </div>
 
     </div>

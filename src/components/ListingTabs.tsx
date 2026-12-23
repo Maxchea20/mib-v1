@@ -23,7 +23,13 @@ export default function ListingTabs({
   // a link such as /listings/12?tab=share opens that tab
   const wanted = useSearchParams().get("tab");
   const [tab, setTab] = useState<"details" | "gallery" | "ai" | "video" | "share" | "studio">(
-    wanted === "gallery" || wanted === "ai" || wanted === "video" || (wanted === "share" && share) || (studio && (wanted === "studio" || wanted === "hook" || wanted === "director")) ? "studio" : "details"
+    wanted === "gallery" || wanted === "ai" || wanted === "video"
+      ? wanted
+      : wanted === "share" && share
+        ? "share"
+        : studio && (wanted === "studio" || wanted === "director")
+          ? "studio"
+          : "details"
   );
 
   const tabs = [
