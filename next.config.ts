@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["ffmpeg-static"],
 
   outputFileTracingIncludes: {
+    // Same fix as the quick video: ship the image library's program files with this route.
+    "/api/ai/scene-video": [
+      "./node_modules/@img/sharp-linux-x64/**/*",
+      "./node_modules/@img/sharp-libvips-linux-x64/**/*",
+    ],
     "/api/video/quick": [
       "./node_modules/ffmpeg-static/ffmpeg",
       "./node_modules/@img/sharp-linux-x64/**/*",
