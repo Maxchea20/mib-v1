@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { requireUser } from "@/lib/apiAuth";
-import { canMakeScene, planScene, RATIO, scenePrompt } from "@/lib/sceneVideo";
+import { canMakeScene, needsOnSiteFrame, planScene, RATIO, scenePrompt } from "@/lib/sceneVideo";
 import { parsePhotoUrl } from "@/lib/photoSize";
 import type { Scene } from "@/lib/director";
 
@@ -60,10 +60,15 @@ export async function POST(request: Request) {
     if (!scene) return NextResponse.json({ success: false, error: "This scene cannot be made as a video." }, { status: 400 });
     if (!isOwnPhoto(photoUrl)) return NextResponse.json({ success: false, error: "Use one of the listing's own photos." }, { status: 400 });
 
+    // A talking scene must start from the "on site" picture of the presenter, never from the plain photo.
+    const frameUrl = String(body?.frameUrl ?? "");
+    if (needsOnSiteFrame(scene) && !isOwnPhoto(frameUrl)) return NextResponse.json({ success: false, error: "Make the on-site picture of you first." }, { status: 400 });
+
     // Use the photo's vertical copy (from the existing "vertical photos" feature) when there is one.
     const p = parsePhotoUrl(photoUrl);
-    let res = p ? await fetch(`${p.base}${p.verticalPath}`).catch(() => null) : null;
-    if (!res?.ok) res = await fetch(photoUrl);
+    let res = needsOnSiteFrame(scene) ? await fetch(frameUrl) : p ? await fetch(`${p.base}${p.verticalPath}`).catch(() => null) : null;
+    if (!res?.ok && !needsOnSiteFrame(scene)) res = await fetch(photoUrl);
+    if (!res) return NextResponse.json({ success: false, error: "Could not load the picture." }, { status: 500 });
     if (!res.ok) return NextResponse.json({ success: false, error: "Could not load the photo." }, { status: 500 });
     const frame = await sharp(Buffer.from(await res.arrayBuffer())).rotate().resize(720, 1280, { fit: "cover", position: "centre" }).jpeg({ quality: 90 }).toBuffer();
 

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { HOOK_STYLES } from "@/lib/hookPoster";
-import { canMakeScene, planScene } from "@/lib/sceneVideo";
+import { canMakeScene, needsOnSiteFrame, planScene } from "@/lib/sceneVideo";
 import { LANGS, LENGTHS, avatarToolText, flowPrompt, sheetText, type Lang, type Scene, type Sheet } from "@/lib/director";
 
 /*
@@ -45,6 +45,7 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
   const [labels, setLabels] = useState<string[]>([]);
   const [problems, setProblems] = useState<string[]>([]);
   const [copied, setCopied] = useState("");
+  const [frames, setFrames] = useState<Record<number, { state: "working" | "done" | "failed"; url?: string; error?: string }>>({});
   const [clips, setClips] = useState<Record<number, Clip>>({});
 
   async function write() {
@@ -83,14 +84,31 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
     setClips((cur) => ({ ...cur, [n]: c }));
   }
 
+  /** "Put me on site": one picture of you standing at the real property. It becomes the video's first frame. */
+  async function makeFrame(s: Scene, photoUrl: string, photoLabel: string) {
+    setFrames((f) => ({ ...f, [s.n]: { state: "working" } }));
+    try {
+      const res = await fetch("/api/ai/scene-frame", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photoUrl, photoLabel, avatar: s.avatar, listingId: listing?.id }),
+      });
+      const data = await readJson(res);
+      if (!res.ok || !data.success || !data.url) throw new Error(data.error || "Could not make the picture.");
+      setFrames((f) => ({ ...f, [s.n]: { state: "done", url: data.url } }));
+    } catch (e) {
+      setFrames((f) => ({ ...f, [s.n]: { state: "failed", error: e instanceof Error ? e.message : "Could not make the picture." } }));
+    }
+  }
+
   /** Starts one scene with Runway, then asks every few seconds until the clip is ready. */
-  async function makeScene(s: Scene, photoUrl: string, photoLabel: string) {
+  async function makeScene(s: Scene, photoUrl: string, photoLabel: string, frameUrl?: string) {
     setClip(s.n, { state: "working" });
     try {
       const start = await fetch("/api/ai/scene-video", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scene: s, photoUrl, photoLabel }),
+        body: JSON.stringify({ scene: s, photoUrl, photoLabel, frameUrl }),
       });
       const started = await readJson(start);
       if (!start.ok || !started.success) throw new Error(started.error || "Could not start.");
@@ -195,17 +213,31 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button type="button" className={btn} onClick={() => void copy(`a${s.n}`, avatarToolText(s, label))}>{copied === `a${s.n}` ? "Copied" : "Copy for HeyGen-type tool"}</button>
                   {s.kind !== "hook" && <button type="button" className={btn} onClick={() => void copy(`f${s.n}`, flowPrompt(s, label))}>{copied === `f${s.n}` ? "Copied" : "Copy for Google Flow"}</button>}
-                  {listing && photo && canMakeScene(s) && (!clips[s.n] || clips[s.n].state === "failed" || clips[s.n].state === "done") && (
+                  {listing && photo && canMakeScene(s) && needsOnSiteFrame(s) && frames[s.n]?.state !== "working" && (
+                    <button type="button" className="min-h-10 rounded-lg bg-[var(--copper)] px-3 text-xs font-bold text-white" onClick={() => void makeFrame(s, photo.image_url!, label)}>
+                      {frames[s.n]?.state === "done" ? "Try another picture of me" : "1 · Put me on site"}
+                    </button>
+                  )}
+                  {listing && photo && canMakeScene(s) && (!needsOnSiteFrame(s) || frames[s.n]?.state === "done") && (!clips[s.n] || clips[s.n].state === "failed" || clips[s.n].state === "done") && (
                     <button type="button" className="min-h-10 rounded-lg bg-[var(--copper)] px-3 text-xs font-bold text-white" onClick={() => setClip(s.n, { state: "confirm", credits: planScene(s).credits, voice: planScene(s).audio })}>
-                      {clips[s.n]?.state === "done" ? "Make it again with Runway" : "Make this scene with Runway"}
+                      {clips[s.n]?.state === "done" ? "Make it again with Runway" : needsOnSiteFrame(s) ? "2 · Make the video with this picture" : "Make this scene with Runway"}
                     </button>
                   )}
                 </div>
+                {frames[s.n]?.state === "working" && <p className="mt-3 text-sm text-stone-700">Putting you at the property… about 30 to 60 seconds. This costs no Runway credits.</p>}
+                {frames[s.n]?.state === "failed" && <p className="mt-3 text-sm text-red-700">{frames[s.n].error}</p>}
+                {frames[s.n]?.state === "done" && frames[s.n].url && (
+                  <div className="mt-3">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={frames[s.n].url} alt="You at the property" className="max-h-[420px] rounded-lg" />
+                    <p className="mt-1 text-xs text-stone-500">Check: does it look like you, standing there for real, and is the property unchanged? If not, try another picture before you spend video credits.</p>
+                  </div>
+                )}
                 {clips[s.n]?.state === "confirm" && (
                   <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
                     This costs about <b>{clips[s.n].credits} Runway credits</b> (an estimate){clips[s.n].voice ? ", and the presenter speaks the line" : ", motion only, no voice"}. One scene only. Make it?
                     <div className="mt-2 flex gap-2">
-                      <button type="button" className="min-h-10 rounded-lg bg-[var(--copper)] px-4 text-xs font-bold text-white" onClick={() => void makeScene(s, photo!.image_url!, label)}>Yes, make it</button>
+                      <button type="button" className="min-h-10 rounded-lg bg-[var(--copper)] px-4 text-xs font-bold text-white" onClick={() => void makeScene(s, photo!.image_url!, label, frames[s.n]?.url)}>Yes, make it</button>
                       <button type="button" className={btn} onClick={() => setClip(s.n, { state: "failed" })}>Cancel</button>
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { planScene, scenePrompt, canMakeScene } from "./sceneVideo.ts";
+import { planScene, scenePrompt, canMakeScene, framePrompt, needsOnSiteFrame } from "./sceneVideo.ts";
 
 const scene = { n: 2, seconds: 6, kind: "avatar", photo: 1, avatar: "right", cue: "point to the left", line: "This semi-D has 5 bedrooms.", onScreen: "" };
 
@@ -35,4 +35,17 @@ test("only a non-hook scene with a photo can be made", () => {
   assert.equal(canMakeScene(scene), true);
   assert.equal(canMakeScene({ ...scene, kind: "hook" }), false);
   assert.equal(canMakeScene({ ...scene, photo: null }), false);
+});
+
+test("a talking scene needs the on-site picture first, a photo scene does not", () => {
+  assert.equal(needsOnSiteFrame(scene), true);
+  assert.equal(needsOnSiteFrame({ ...scene, kind: "photo", avatar: "none", line: "" }), false);
+});
+
+test("the on-site picture prompt puts the man in the real property, not over it", () => {
+  const p = framePrompt(scene, "Front");
+  assert.ok(p.includes("standing in front of THIS property"));
+  assert.ok(p.includes("on the right side of the frame"));
+  assert.ok(p.includes("no cut-out edges"));
+  assert.ok(p.includes("Do not change the property"));
 });
