@@ -10,6 +10,7 @@ type Props = {
   aiVideo: React.ReactNode;
   share?: React.ReactNode;
   hook?: React.ReactNode;
+  director?: React.ReactNode;
 };
 
 export default function ListingTabs({
@@ -19,11 +20,12 @@ export default function ListingTabs({
   aiVideo,
   share,
   hook,
+  director,
 }: Props) {
   // a link such as /listings/12?tab=share opens that tab
   const wanted = useSearchParams().get("tab");
-  const [tab, setTab] = useState<"details" | "gallery" | "ai" | "video" | "share" | "hook">(
-    wanted === "gallery" || wanted === "ai" || wanted === "video" || (wanted === "share" && share) || (wanted === "hook" && hook) ? wanted : "details"
+  const [tab, setTab] = useState<"details" | "gallery" | "ai" | "video" | "share" | "hook" | "director">(
+    wanted === "gallery" || wanted === "ai" || wanted === "video" || (wanted === "share" && share) || (wanted === "hook" && hook) || (wanted === "director" && director) ? wanted : "details"
   );
 
   const tabs = [
@@ -33,6 +35,7 @@ export default function ListingTabs({
     { id: "video" as const, label: "Video" },
     ...(share ? [{ id: "share" as const, label: "Share" }] : []),
     ...(hook ? [{ id: "hook" as const, label: "Hook" }] : []),
+    ...(director ? [{ id: "director" as const, label: "Director" }] : []),
   ];
 
   return (
@@ -66,6 +69,7 @@ export default function ListingTabs({
         {tab === "video" && aiVideo}
         {tab === "share" && share}
         {tab === "hook" && hook}
+        {tab === "director" && director}
       </div>
     </div>
   );

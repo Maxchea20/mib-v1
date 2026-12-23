@@ -82,6 +82,13 @@ export default function MobileSidebar({ open, onClose }: Props) {
             Hook poster
           </Link>
           <Link
+            href="/marketing/director"
+            onClick={onClose}
+            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
+          >
+            Director sheet
+          </Link>
+          <Link
             href="/marketing/old-posts"
             onClick={onClose}
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
