@@ -44,7 +44,7 @@ test("a talking scene needs the on-site picture first, a photo scene does not", 
 
 test("the on-site picture prompt puts the man in the real property, not over it", () => {
   const p = framePrompt(scene, "Front");
-  assert.ok(p.includes("standing in front of THIS property"));
+  assert.ok(p.includes("standing in THIS place"));
   assert.ok(p.includes("on the right side of the frame"));
   assert.ok(p.includes("no cut-out edges"));
   assert.ok(p.includes("Do not change the property"));

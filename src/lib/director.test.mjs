@@ -79,3 +79,10 @@ test("in a property video every scene after the hook needs a photo", () => {
   bad.scenes[3].photo = null;
   assert.ok(validateSheet(bad, opts()).some((e) => e.includes("Scene 4") && e.includes("photo")));
 });
+
+test("Video A has no hook scene and every scene is a real clip", () => {
+  const sheet = structuredClone(good);
+  sheet.scenes[0] = { n: 1, seconds: 6, kind: "avatar", photo: 1, avatar: "left", cue: "look at camera", line: "Looking for a family home in Ipoh?", onScreen: "" };
+  assert.deepEqual(validateSheet(sheet, { ...opts(), seconds: 6 + 6 + 6 + 6, noHook: true }).filter((e) => e.includes("hook")), []);
+  assert.ok(validateSheet(good, { ...opts(), noHook: true }).some((e) => e.includes("no hook-poster scene")));
+});

@@ -35,7 +35,9 @@ export function planScene(s: Scene): RunwayPlan {
 export function scenePrompt(s: Scene, photoLabel: string): string {
   const lines: string[] = [];
   lines.push(`Vertical 9:16 video, ${planScene(s).duration} seconds. The attached image${photoLabel ? ` (${photoLabel})` : ""} is the real property and the first frame.`);
-  lines.push(`Keep the property exactly as photographed. Do not add, remove, move or change any building, gate, car, tree, sign, person or text. Same colours and shapes. Camera stays still: no zoom, no pan, no cuts.`);
+  lines.push(`Keep the property exactly as photographed. Do not add, remove, move or change any building, gate, car, tree, sign, person or text. Same colours and shapes. No cuts.`);
+  if (s.avatar === "none") lines.push(`Camera: ${s.camera || "slow, gentle push-in"}. Smooth and steady.`);
+  else lines.push(`Camera stays still while he speaks.`);
   if (s.avatar !== "none") {
     const side = s.avatar === "center" ? "in the centre of the frame" : `on the ${s.avatar} of the frame`;
     lines.push(`The man already standing ${side} in the image is the presenter. He stays exactly as he looks in the image, standing at the property, facing the camera, calm and natural.`);
@@ -56,14 +58,15 @@ export function needsOnSiteFrame(s: Scene): boolean {
   return s.avatar !== "none" && !!s.line;
 }
 
-/** Prompt for the picture of the presenter standing at the property (image 1 = the man, image 2 = the property). */
-export function framePrompt(s: Scene, photoLabel: string): string {
+/** Prompt for the picture of the presenter standing at the property (first images = the man, last image = the property). */
+export function framePrompt(s: Scene, photoLabel: string, presenterPhotos = 1): string {
   const where = s.avatar === "left" ? "on the left side of the frame" : s.avatar === "right" ? "on the right side of the frame" : "in the centre of the frame";
+  const man = presenterPhotos > 1 ? `The first ${presenterPhotos} images are the same man from different angles: keep his face, hair, skin tone, glasses, build and clothes exactly as in them. Do not make a different person. Do not beautify or redesign his face.` : `Image 1 is the man: keep his face, hair, skin tone, glasses, build and clothes exactly as in image 1. Do not make a different person. Do not beautify or redesign his face.`;
   return [
     `Make ONE realistic vertical 9:16 photograph, as if a cameraman filmed this man on location.`,
-    `Image 1 is the man: keep his face, hair, glasses, build and clothes exactly as in image 1.`,
-    `Image 2 is the property${photoLabel ? ` (${photoLabel})` : ""}: he is standing in front of THIS property, on the real ground at the front of it, ${where}, upper body and legs visible, facing the camera, relaxed.`,
-    `He must look physically there: the same daylight, colour, shadows and perspective as image 2, feet on the ground, correct size for the building, a soft natural shadow, no glow, no cut-out edges, no green fringe.`,
-    `Do not change the property: same building, gate, trees, cars, sky and signs as image 2. Do not add other people or text.`,
+    man,
+    `The LAST image is the property${photoLabel ? ` (${photoLabel})` : ""}: he is standing in THIS place, ${where}, on the real ground, upper body and legs visible, facing the camera, relaxed. Do not let him block the main feature of the property.`,
+    `He must look physically there: the same light, colour, shadows and perspective as the last image, feet on the ground, correct size for the room or building, a soft natural shadow, no glow, no cut-out edges, no green fringe.`,
+    `Do not change the property: same building, rooms, furniture, gate, trees, cars, sky and signs as the last image. Do not add other people or text.`,
   ].join("\n");
 }

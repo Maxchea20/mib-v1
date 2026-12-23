@@ -31,11 +31,15 @@ export type Scene = {
   line: string;
   /** Short words on the screen. */
   onScreen: string;
+  /** Why this scene is in the video (Video A storyboard). */
+  purpose?: string;
+  /** Camera angle and movement, in plain words (Video A storyboard). */
+  camera?: string;
 };
 
 export type Sheet = { title: string; scenes: Scene[] };
 
-export const LENGTHS = [20, 30, 45] as const;
+export const LENGTHS = [30, 45, 60] as const;
 export const MAX_TALK_SECONDS = 8;
 export const MAX_HOOK_SECONDS = 3;
 
@@ -118,13 +122,15 @@ export function inventedNumbers(sheet: Sheet, allowed: Set<string>): string[] {
 
 /* -------------------------------------------------------------- validation */
 
-export function validateSheet(sheet: Sheet, opts: { lang: Lang; seconds: number; photoCount: number; allowed?: Set<string> }): string[] {
+export function validateSheet(sheet: Sheet, opts: { lang: Lang; seconds: number; photoCount: number; allowed?: Set<string>; noHook?: boolean }): string[] {
   const errs: string[] = [];
   const sc = sheet.scenes;
   if (!Array.isArray(sc) || sc.length < 3) return ["Needs at least 3 scenes."];
   const total = sc.reduce((a, s) => a + s.seconds, 0);
   if (Math.abs(total - opts.seconds) > 3) errs.push(`Total ${total}s is not close to ${opts.seconds}s.`);
-  if (sc[0].kind !== "hook" || sc[0].seconds > MAX_HOOK_SECONDS || sc[0].line) errs.push("Scene 1 must be the hook poster, at most 3 seconds, with no spoken line.");
+  if (opts.noHook) {
+    if (sc.some((x) => x.kind === "hook")) errs.push("There is no hook-poster scene in Video A: every scene is a real clip.");
+  } else if (sc[0].kind !== "hook" || sc[0].seconds > MAX_HOOK_SECONDS || sc[0].line) errs.push("Scene 1 must be the hook poster, at most 3 seconds, with no spoken line.");
   if (sc[sc.length - 1].kind !== "end") errs.push("The last scene must be the closing call to action.");
   sc.forEach((s, i) => {
     if (s.n !== i + 1) errs.push(`Scene numbers must run 1, 2, 3 (scene ${i + 1}).`);
@@ -166,6 +172,8 @@ export function parseSheet(raw: string): Sheet | null {
       cue: clean(s.cue, 200),
       line: clean(s.line, 300),
       onScreen: clean(s.onScreen, 60),
+      purpose: clean(s.purpose, 120),
+      camera: clean(s.camera, 120),
     };
   });
   return { title: clean(d.title, 80), scenes };

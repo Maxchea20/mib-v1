@@ -12,8 +12,13 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["ffmpeg-static"],
 
   outputFileTracingIncludes: {
-    // Same fix as the quick video: ship the image library's program files with this route.
-    "/api/ai/scene-video": [
+    // Video A: the joiner needs the ffmpeg program, and the scene step needs sharp's program files.
+    "/api/video-a/jobs/[id]/merge": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/video-a/scenes/[id]/step": [
+      "./node_modules/@img/sharp-linux-x64/**/*",
+      "./node_modules/@img/sharp-libvips-linux-x64/**/*",
+    ],
+    "/api/video-a/presenter": [
       "./node_modules/@img/sharp-linux-x64/**/*",
       "./node_modules/@img/sharp-libvips-linux-x64/**/*",
     ],
