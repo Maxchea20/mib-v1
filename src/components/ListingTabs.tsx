@@ -9,7 +9,6 @@ type Props = {
   aiDesign: React.ReactNode;
   aiVideo: React.ReactNode;
   share?: React.ReactNode;
-  studio?: React.ReactNode;
 };
 
 export default function ListingTabs({
@@ -18,18 +17,15 @@ export default function ListingTabs({
   aiDesign,
   aiVideo,
   share,
-  studio,
 }: Props) {
   // a link such as /listings/12?tab=share opens that tab
   const wanted = useSearchParams().get("tab");
-  const [tab, setTab] = useState<"details" | "gallery" | "ai" | "video" | "share" | "studio">(
+  const [tab, setTab] = useState<"details" | "gallery" | "ai" | "video" | "share">(
     wanted === "gallery" || wanted === "ai" || wanted === "video"
       ? wanted
       : wanted === "share" && share
         ? "share"
-        : studio && (wanted === "studio" || wanted === "director")
-          ? "studio"
-          : "details"
+        : "details"
   );
 
   const tabs = [
@@ -38,7 +34,6 @@ export default function ListingTabs({
     { id: "ai" as const, label: "Design" },
     { id: "video" as const, label: "Video" },
     ...(share ? [{ id: "share" as const, label: "Share" }] : []),
-    ...(studio ? [{ id: "studio" as const, label: "Studio" }] : []),
   ];
 
   return (
@@ -71,7 +66,6 @@ export default function ListingTabs({
         {tab === "ai" && aiDesign}
         {tab === "video" && aiVideo}
         {tab === "share" && share}
-        {tab === "studio" && studio}
       </div>
     </div>
   );
