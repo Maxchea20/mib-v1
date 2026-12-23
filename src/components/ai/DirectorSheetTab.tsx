@@ -20,6 +20,16 @@ const btn = "min-h-10 rounded-lg border border-stone-300 bg-white px-3 text-xs f
 
 type Clip = { state: "confirm" | "working" | "done" | "failed"; url?: string; error?: string; usd?: number };
 
+/** The server sometimes answers with a web page (a crash or time-out) instead of JSON: say that plainly. */
+async function readJson(res: Response): Promise<{ success?: boolean; error?: string; id?: string; url?: string; status?: string }> {
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`The server stopped before it could answer (code ${res.status}). Nothing was charged that we know of. Check the Vercel logs for /api/ai/scene-video.`);
+  }
+}
+
 const KIND_LABEL: Record<Scene["kind"], string> = { hook: "Hook poster", avatar: "You talk", photo: "Photo only", end: "Closing" };
 const SIDE_LABEL = { none: "", left: "you on the left", right: "you on the right", center: "you in the centre" } as const;
 
@@ -82,12 +92,12 @@ export default function DirectorSheetTab({ listing }: { listing?: ListingLike | 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ scene: s, photoUrl, photoLabel }),
       });
-      const started = await start.json();
+      const started = await readJson(start);
       if (!start.ok || !started.success) throw new Error(started.error || "Could not start.");
       for (let i = 0; i < 120; i++) {
         await new Promise((r) => setTimeout(r, 6000));
         const res = await fetch(`/api/ai/scene-video?id=${encodeURIComponent(started.id)}&listingId=${listing?.id ?? ""}`);
-        const data = await res.json();
+        const data = await readJson(res);
         if (!res.ok || !data.success) throw new Error(data.error || "Could not check the video.");
         if (data.status === "failed") throw new Error(data.error || "OpenAI could not make this scene.");
         if (data.status === "completed") {
