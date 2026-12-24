@@ -75,7 +75,7 @@ export default async function MarketingPage({ searchParams }: { searchParams: Pr
           href="/marketing/calendar"
           className="mt-4 mr-2 inline-flex min-h-11 items-center rounded-lg bg-stone-900 px-4 text-sm font-semibold text-white"
         >
-          📅 Posting calendar
+          📅 Posting plan
         </Link>
 
         <Link

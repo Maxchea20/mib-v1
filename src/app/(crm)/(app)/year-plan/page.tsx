@@ -1,3 +1,4 @@
+import PostingNav from "@/components/marketing/PostingNav";
 export const dynamic = "force-dynamic";
 
 import YearPlan, { type PlanListingRow } from "@/components/YearPlan";
@@ -33,5 +34,10 @@ export default async function YearPlanPage({ searchParams }: Props) {
     land_type: r.land_type ?? null,
   }));
 
-  return <YearPlan listings={listings} initialMonth={Number.isInteger(month) && month >= 0 && month <= 11 ? month : null} />;
+  return (
+    <>
+      <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6"><PostingNav /></div>
+      <YearPlan listings={listings} initialMonth={Number.isInteger(month) && month >= 0 && month <= 11 ? month : null} />
+    </>
+  );
 }

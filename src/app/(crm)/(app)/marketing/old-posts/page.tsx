@@ -1,3 +1,4 @@
+import PostingNav from "@/components/marketing/PostingNav";
 export const dynamic = "force-dynamic";
 
 import { createClient } from "@/lib/supabase/server";
@@ -30,6 +31,7 @@ export default async function OldPostsPage() {
 
   return (
     <div className="max-w-4xl">
+      <PostingNav />
       <h1 className="text-3xl font-bold">Old Facebook posts</h1>
       <p className="mt-2 text-slate-600">
         Posts Woody made to your Facebook groups 14 or more days ago. Tick the ones to remove, then press Delete: Woody opens each post and deletes it,

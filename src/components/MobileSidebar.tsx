@@ -61,25 +61,11 @@ export default function MobileSidebar({ open, onClose }: Props) {
             Worker queue
           </Link>
           <Link
-            href="/year-plan"
-            onClick={onClose}
-            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
-          >
-            Year plan
-          </Link>
-          <Link
             href="/marketing/calendar"
             onClick={onClose}
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
           >
-            Posting calendar
-          </Link>
-          <Link
-            href="/marketing/history"
-            onClick={onClose}
-            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
-          >
-            Posting history
+            Posting plan
           </Link>
           <Link
             href="/marketing/studio"
@@ -87,13 +73,6 @@ export default function MobileSidebar({ open, onClose }: Props) {
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
           >
             Video studio
-          </Link>
-          <Link
-            href="/marketing/old-posts"
-            onClick={onClose}
-            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
-          >
-            Old Facebook posts
           </Link>
           <Link
             href="/profile"

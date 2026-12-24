@@ -1,6 +1,6 @@
+import PostingNav from "@/components/marketing/PostingNav";
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { loadPostingData } from "@/lib/postingData";
 import { buildCalendar } from "@/lib/postCalendar";
@@ -40,21 +40,11 @@ export default async function TodayPage({ searchParams }: Props) {
 
   return (
     <div className="max-w-7xl mx-auto p-4 sm:p-6">
+      <PostingNav />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="label-caption mb-1">MARKETING</p>
           <h1 className="text-2xl sm:text-3xl font-bold text-stone-900">Today</h1>
-        </div>
-        <div className="flex flex-wrap gap-2">
-        <Link href="/marketing/calendar" className="min-h-11 inline-flex items-center rounded-lg bg-stone-900 px-4 text-sm font-semibold text-white">
-          📅 Posting calendar
-        </Link>
-        <Link href="/year-plan" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">
-          See Year plan
-        </Link>
-        <Link href="/marketing" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">
-          Back to Marketing
-        </Link>
         </div>
       </div>
 
