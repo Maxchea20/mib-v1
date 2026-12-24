@@ -146,3 +146,10 @@ test("rent and BM captions", () => {
   assert.ok(buildPlatformCaption(r, "ms", "tiktok").body.includes("RM 1,800 / bulan"));
   assert.ok(!/ForSale|Dijual/.test(buildPlatformCaption(r, "ms", "instagram").body));
 });
+
+test("send photos: plain file names and a sane limit", async () => {
+  const { sendPhotoName, MAX_SEND_PHOTOS } = await import("./shareKit.ts");
+  assert.equal(sendPhotoName("Taman Golf Semi-D!", 0), "taman-golf-semi-d-1.jpg");
+  assert.equal(sendPhotoName(null, 2), "listing-3.jpg");
+  assert.ok(MAX_SEND_PHOTOS <= 30);
+});

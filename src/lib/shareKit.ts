@@ -311,3 +311,14 @@ export function buildPlatformCaption(l: ShareListing, lang: Lang, platform: Plat
   const body = [...lines.filter(Boolean), "", tags].join("\n");
   return { title, body, full: `${title}\n\n${body}` };
 }
+
+/* ------------------------------------------------------------ send photos */
+
+/** WhatsApp and most share sheets accept about 30 files; stay under that. */
+export const MAX_SEND_PHOTOS = 20;
+
+/** "taman-golf-semi-d-1.jpg": a plain file name for a photo sent to a colleague. */
+export function sendPhotoName(title: string | null | undefined, index: number): string {
+  const slug = (title ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "listing";
+  return `${slug}-${index + 1}.jpg`;
+}
