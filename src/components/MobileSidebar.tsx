@@ -51,14 +51,7 @@ export default function MobileSidebar({ open, onClose }: Props) {
             onClick={onClose}
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
           >
-            Listing intake
-          </Link>
-          <Link
-            href="/queue"
-            onClick={onClose}
-            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
-          >
-            Worker queue
+            Workers
           </Link>
           <Link
             href="/marketing/calendar"
@@ -79,14 +72,7 @@ export default function MobileSidebar({ open, onClose }: Props) {
             onClick={onClose}
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
           >
-            My profile
-          </Link>
-          <Link
-            href="/vlog"
-            onClick={onClose}
-            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
-          >
-            Vlog
+            Website content
           </Link>
         </nav>
       </aside>

@@ -1,3 +1,4 @@
+import SectionNav, { WORKERS_TABS } from "@/components/SectionNav";
 export const dynamic = "force-dynamic";
 
 import { createClient } from "@/lib/supabase/server";
@@ -29,6 +30,7 @@ export default async function QueuePage() {
 
   return (
     <div className="max-w-4xl">
+      <SectionNav tabs={WORKERS_TABS} label="Workers" />
       <h1 className="text-3xl font-bold">Worker queue</h1>
       <p className="mt-2 text-slate-600">
         What your two workers on your PC have been asked to do. Woody posts to iProperty, Facebook groups and Google Business; Becky reads listing

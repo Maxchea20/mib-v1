@@ -1,3 +1,4 @@
+import SectionNav, { WEBSITE_TABS } from "@/components/SectionNav";
 export const dynamic = "force-dynamic";
 
 import { createClient } from "@/lib/supabase/server";
@@ -17,6 +18,7 @@ export default async function VlogPage() {
 
   return (
     <div className="max-w-3xl">
+      <SectionNav tabs={WEBSITE_TABS} label="Website content" />
       <h1 className="text-3xl font-bold">Vlog</h1>
       <p className="mt-2 text-slate-600">
         Upload your video to YouTube first, then paste its link here. It appears on maxproperty.my/vlog in English, BM and Chinese. The video stays
