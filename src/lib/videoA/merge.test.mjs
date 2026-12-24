@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
-import { mergeArgs, mergeClips, runFfmpeg } from "./merge.ts";
+import { audioSeconds, fitSpeed, mergeArgs, mergeClips, runFfmpeg } from "./merge.ts";
 
 function duration(file) {
   const r = spawnSync(ffmpegPath, ["-i", file], { encoding: "utf8" });
@@ -35,4 +35,23 @@ test("clips of different sizes, speeds and sound are joined into one 720x1280 vi
   const info = spawnSync(ffmpegPath, ["-i", out], { encoding: "utf8" }).stderr;
   assert.ok(info.includes("720x1280"), "size");
   assert.ok(info.includes("Audio:"), "has audio");
+});
+
+test("narration replaces the clip sound, is sped up only when too long, and keeps the scene length", async () => {
+  assert.equal(fitSpeed(3, 6), 1);
+  assert.ok(fitSpeed(8, 6) > 1 && fitSpeed(8, 6) <= 1.3);
+  assert.equal(fitSpeed(30, 6), 1.3);
+  const dir = mkdtempSync(join(tmpdir(), "mergeV-"));
+  const clip = join(dir, "clip.mp4");
+  const voice = join(dir, "voice.mp3");
+  await runFfmpeg(["-f", "lavfi", "-i", "testsrc=size=720x1280:rate=30", "-t", "6", "-pix_fmt", "yuv420p", "-c:v", "libx264", clip]);
+  await runFfmpeg(["-f", "lavfi", "-i", "sine=frequency=300:sample_rate=44100", "-t", "7", "-c:a", "libmp3lame", voice]);
+  const vs = await audioSeconds(voice);
+  assert.ok(Math.abs(vs - 7) < 0.3, `voice ${vs}`);
+  const args = mergeArgs([{ path: clip, seconds: 6, hasAudio: false, voicePath: voice, voiceSeconds: vs }], "out.mp4").join(" ");
+  assert.ok(args.includes("[1:a]") && args.includes("atempo") && args.includes("adelay=250|250"));
+  const out = join(dir, "final.mp4");
+  await mergeClips([{ path: clip, seconds: 6, hasAudio: false, voicePath: voice, voiceSeconds: vs }], out);
+  assert.ok(Math.abs(duration(out) - 6) < 0.4, `duration ${duration(out)}`);
+  assert.ok(spawnSync(ffmpegPath, ["-i", out], { encoding: "utf8" }).stderr.includes("Audio:"));
 });

@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   if (error || !job) return bad(`Could not create the job: ${error?.message ?? "unknown"}`, 500);
   const rows = scenes.map((s) => {
     const photo = photos[(s.photo ?? 1) - 1];
-    return { job_id: job.id, n: s.n, spec: { ...s, photoId: photo.id, photoLabel: photo.label } };
+    return { job_id: job.id, n: s.n, spec: { ...s, photoId: photo.id, photoLabel: photo.label, ...(body?.voiceover === true ? { voiceover: true } : {}) } };
   });
   const ins = await db.from("video_a_scenes").insert(rows);
   if (ins.error) {
@@ -59,8 +59,15 @@ export async function GET(request: Request) {
   const ids = (jobs ?? []).map((j) => j.id);
   const { data: scenes } = ids.length ? await db.from("video_a_scenes").select("id,job_id,n,spec,status,stage,frame_url,provider_task_id,clip_path,attempts,error_message").in("job_id", ids).order("n") : { data: [] };
   const clipUrl = (path: string | null) => (path ? db.storage.from("ai-videos").getPublicUrl(path).data?.publicUrl ?? null : null);
+  // which scenes already have their voice file (voice-<n>.mp3 next to the clips)
+  const voices = new Map<string, Set<string>>();
+  for (const j of jobs ?? []) {
+    if (j.status === "completed") continue;
+    const { data: files } = await db.storage.from("ai-videos").list(`video-a/${j.id}`, { limit: 100 });
+    voices.set(j.id, new Set((files ?? []).map((f) => f.name)));
+  }
   return NextResponse.json({
     ok: true,
-    jobs: (jobs ?? []).map((j) => ({ ...j, scenes: (scenes ?? []).filter((s) => s.job_id === j.id).map((s) => ({ ...s, clip_url: clipUrl(s.clip_path) })) })),
+    jobs: (jobs ?? []).map((j) => ({ ...j, scenes: (scenes ?? []).filter((s) => s.job_id === j.id).map((s) => ({ ...s, clip_url: clipUrl(s.clip_path), has_voice: voices.get(j.id)?.has(`voice-${s.n}.mp3`) ?? false })) })),
   });
 }

@@ -13,7 +13,7 @@ import { planScene } from "@/lib/sceneVideo";
 type Photo = { id: number; photo_type: string | null; image_url: string | null };
 export type StudioListing = { id: number; title?: string | null; headline?: string | null; area?: string | null; city?: string | null; price?: number | string | null; status?: string | null; property_photos?: Photo[] } & Record<string, unknown>;
 type Picked = { id: number; label: string };
-type SceneRow = { id: string; n: number; spec: Scene & { photoId: number; photoLabel: string }; status: string; stage: string | null; frame_url: string | null; error_message: string | null; clip_url: string | null };
+type SceneRow = { id: string; n: number; spec: Scene & { photoId: number; photoLabel: string; voiceover?: boolean }; status: string; stage: string | null; frame_url: string | null; error_message: string | null; clip_url: string | null; has_voice?: boolean };
 type Job = { id: string; status: string; storyboard: { title?: string }; final_video_url: string | null; error_message: string | null; created_at: string; scenes: SceneRow[] };
 
 const field = "min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-900";
@@ -249,6 +249,7 @@ function Production({ listing }: { listing: StudioListing }) {
   const [picked, setPicked] = useState<Picked[]>(() => allPhotos.slice(0, 8).map((p) => ({ id: p.id, label: p.photo_type ?? "" })));
   const [lang, setLang] = useState<Lang>("en");
   const [seconds, setSeconds] = useState(45);
+  const [myVoice, setMyVoice] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [sheet, setSheet] = useState<{ title: string; scenes: Scene[] } | null>(null);
@@ -285,7 +286,7 @@ function Production({ listing }: { listing: StudioListing }) {
   async function createProduction() {
     if (!sheet) return;
     setBusy("create"); setError("");
-    const d = await api("/api/video-a/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, sheet, photos: usedPhotos }) });
+    const d = await api("/api/video-a/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, sheet, photos: usedPhotos, voiceover: myVoice }) });
     if (d.error) setError(d.error);
     else { setSheet(null); await loadJobs(); }
     setBusy("");
@@ -312,6 +313,20 @@ function Production({ listing }: { listing: StudioListing }) {
     } finally {
       setWorking((w) => ({ ...w, [sceneId]: false }));
     }
+  }
+  const needsVoice = (s: SceneRow) => !!s.spec.voiceover && !!s.spec.line && s.spec.avatar !== "none";
+  async function makeVoices(job: Job) {
+    if (running.current) return;
+    running.current = true; setBusy("voice"); setError("");
+    for (const s of job.scenes.filter((x) => needsVoice(x) && !x.has_voice)) {
+      setWorking((w) => ({ ...w, [s.id]: true }));
+      const d = await api(`/api/video-a/scenes/${s.id}/voice`, { method: "POST" });
+      setWorking((w) => ({ ...w, [s.id]: false }));
+      if (d.error) { setSceneError((e) => ({ ...e, [s.id]: d.error as string })); break; }
+      setSceneError((e) => ({ ...e, [s.id]: "" }));
+      await loadJobs();
+    }
+    running.current = false; setBusy("");
   }
   async function runAll(job: Job) {
     if (running.current) return;
@@ -412,6 +427,14 @@ function Production({ listing }: { listing: StudioListing }) {
               );
             })}
           </div>
+          <div className="mt-4 rounded-lg border border-stone-200 p-3">
+            <p className="mb-2 text-xs font-bold uppercase tracking-wider text-stone-500">Voice</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={chip(myVoice)} onClick={() => setMyVoice(true)}>My voice (voiceover)</button>
+              <button type="button" className={chip(!myVoice)} onClick={() => setMyVoice(false)}>AI voice from the video</button>
+            </div>
+            <p className="mt-2 text-xs text-stone-500">{myVoice ? "Your cloned voice reads each line over the video. You gesture on screen but do not speak, so there is no mouth mismatch. Needs your voice set up above." : "The presenter's voice comes with the video clip and is not yours."}</p>
+          </div>
           <button type="button" className={`${primary} mt-4`} disabled={busy !== ""} onClick={() => void createProduction()}>{busy === "create" ? "Creating…" : "Create the production"}</button>
         </div>
       )}
@@ -439,6 +462,7 @@ function Production({ listing }: { listing: StudioListing }) {
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-stone-900">Scene {s.n}</span>
                         <span className="text-xs text-stone-500">{talking ? `you present · ${s.spec.line ? `“${s.spec.line}”` : ""}` : "property"}</span>
+                        {needsVoice(s) && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${s.has_voice ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800"}`}>{s.has_voice ? "your voice ready" : "voice not made"}</span>}
                         <span className={`ml-auto rounded-full px-2.5 py-1 text-xs font-semibold ${s.status === "failed" ? "bg-red-100 text-red-800" : s.status === "completed" ? "bg-green-100 text-green-800" : "bg-stone-100 text-stone-700"}`}>
                           {working[s.id] ? "Working" : s.stage === "frame_done" && s.status === "processing" ? "Check your picture" : STATUS_TEXT[s.status] ?? s.status}
                         </span>
@@ -468,7 +492,8 @@ function Production({ listing }: { listing: StudioListing }) {
                 })}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button type="button" className={btn} disabled={busy !== "" || done === all} onClick={() => void runAll(job)}>{busy === "run" ? "Working… keep this page open" : "Make all scenes"}</button>
-                  <button type="button" className={primary} disabled={busy !== "" || done !== all} onClick={() => void merge(job)}>{busy === "merge" ? "Joining…" : job.status === "merging" ? "Try joining again" : "Merge all scenes in order"}</button>
+                  {job.scenes.some(needsVoice) && <button type="button" className={btn} disabled={busy !== "" || job.scenes.every((x) => !needsVoice(x) || x.has_voice)} onClick={() => void makeVoices(job)}>{busy === "voice" ? "Making your voice…" : job.scenes.every((x) => !needsVoice(x) || x.has_voice) ? "Your voice is ready" : "Make my voice for the scenes"}</button>}
+                  <button type="button" className={primary} disabled={busy !== "" || done !== all || job.scenes.some((x) => needsVoice(x) && !x.has_voice)} onClick={() => void merge(job)}>{busy === "merge" ? "Joining…" : job.status === "merging" ? "Try joining again" : "Merge all scenes in order"}</button>
                 </div>
                 {job.status === "merging" && <p className="text-sm text-amber-800">Joining started but has not finished. If it has been more than a few minutes, press Try joining again. Your scenes are safe.</p>}
                 <p className="text-xs text-stone-500">Each scene is saved on its own first. After you merge, the separate scene clips are deleted and only the finished video is kept. Presenter scenes wait for you to approve the picture of you before spending video credits.</p>
