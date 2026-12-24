@@ -15,14 +15,16 @@ import { admin, isId, VIDEO_BUCKET } from "@/lib/videoA/server";
 */
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 300; // same limit the scene route already runs under; joining 8 clips needs more than 60s
 
-export async function POST(_request: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function POST(request: Request, ctx: { params: Promise<{ id: string }> }) {
   const auth = await requireUser();
   if (!auth.user) return auth.response;
   const { id } = await ctx.params;
   if (!isId(id)) return NextResponse.json({ error: "Bad job id." }, { status: 400 });
   const db = admin();
+  // "retry" re-opens a job left in "merging" by a join that died (the platform stopped it): only on the owner's explicit press.
+  const retry = (await request.json().catch(() => ({})))?.retry === true;
 
   const { data: job } = await db.from("video_a_jobs").select("id,property_id,status,final_video_url,storyboard").eq("id", id).maybeSingle();
   if (!job) return NextResponse.json({ error: "Job not found." }, { status: 404 });
@@ -34,8 +36,8 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
   if (scenes.length === 0 || missing.length) return NextResponse.json({ error: `Scene ${missing.join(", ")} not finished yet.` }, { status: 409 });
 
   // Only one merge at a time for this job.
-  const claim = await db.from("video_a_jobs").update({ status: "merging", error_message: null }).eq("id", id).in("status", ["draft", "generating", "ready_to_merge", "failed"]).select("id");
-  if (!claim.data?.length) return NextResponse.json({ error: "This video is already being joined." }, { status: 409 });
+  const claim = await db.from("video_a_jobs").update({ status: "merging", error_message: null }).eq("id", id).in("status", retry ? ["draft", "generating", "ready_to_merge", "failed", "merging"] : ["draft", "generating", "ready_to_merge", "failed"]).select("id");
+  if (!claim.data?.length) return NextResponse.json({ error: "This video is already being joined. If it has been more than a few minutes, press Try joining again." }, { status: 409 });
 
   const dir = await mkdtemp(join(tmpdir(), "videoA-"));
   try {
@@ -49,7 +51,7 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
       clips.push({ path: file, seconds: plan.duration, hasAudio: plan.audio });
     }
     const out = join(dir, "final.mp4");
-    await mergeClips(clips, out, 48_000);
+    await mergeClips(clips, out, 200_000);
     const finalPath = `video-a/${id}/final.mp4`;
     const up = await db.storage.from(VIDEO_BUCKET).upload(finalPath, await readFile(out), { contentType: "video/mp4", upsert: true });
     if (up.error) throw new Error(`Could not save the final video: ${up.error.message}`);
