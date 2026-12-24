@@ -28,6 +28,7 @@ export default async function CalendarPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link href="/marketing/today" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">Today: captions and share</Link>
+          <Link href="/marketing/history" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">Posting history</Link>
           <Link href="/year-plan" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">See Year plan</Link>
           <Link href="/marketing" className="min-h-11 inline-flex items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">Back to Marketing</Link>
         </div>
