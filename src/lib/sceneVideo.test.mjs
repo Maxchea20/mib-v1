@@ -49,3 +49,14 @@ test("the on-site picture prompt puts the man in the real property, not over it"
   assert.ok(p.includes("no cut-out edges"));
   assert.ok(p.includes("Do not change the property"));
 });
+
+test("voiceover mode: the presenter does not speak and the clip has no sound", async () => {
+  const { planScene, scenePrompt } = await import("./sceneVideo.ts");
+  const scene = { n: 1, seconds: 6, kind: "avatar", photo: 1, avatar: "center", cue: "point at the gate", line: "Welcome to this property.", onScreen: "" };
+  assert.equal(planScene(scene).audio, true);
+  assert.equal(planScene({ ...scene, voiceover: true }).audio, false);
+  const p = scenePrompt({ ...scene, voiceover: true }, "Front");
+  assert.ok(p.includes("does not speak") && !p.includes("Welcome to this property"));
+  assert.ok(scenePrompt(scene, "Front").includes("Welcome to this property"));
+  assert.ok(p.length <= 1000);
+});
