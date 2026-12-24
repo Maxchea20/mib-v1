@@ -106,3 +106,27 @@ export function monthGrid(year: number, month: number): (string | null)[][] {
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
   return weeks;
 }
+
+/** "Facebook groups ×8, Instagram" for a set of posts of one listing. */
+export function placesText(items: HistoryEntry[]): string {
+  const n = new Map<string, number>();
+  for (const e of items) {
+    const label = e.kind === "group" ? "Facebook groups" : e.where.replace(/ \(.*\)$/, "");
+    n.set(label, (n.get(label) ?? 0) + 1);
+  }
+  return [...n.entries()].map(([k, v]) => (v > 1 ? `${k} ×${v}` : k)).join(", ");
+}
+
+export type ListingGroup = { key: string; listingId: number | null; ideaKey: string | null; items: HistoryEntry[] };
+
+/** One group per listing (or tip idea), in the order first seen. */
+export function groupByListing(entries: HistoryEntry[]): ListingGroup[] {
+  const m = new Map<string, ListingGroup>();
+  for (const e of entries) {
+    const key = e.listingId !== null ? `l${e.listingId}` : `i${e.ideaKey ?? "?"}`;
+    const g = m.get(key) ?? { key, listingId: e.listingId, ideaKey: e.ideaKey, items: [] };
+    g.items.push(e);
+    m.set(key, g);
+  }
+  return [...m.values()];
+}

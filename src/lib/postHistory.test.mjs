@@ -44,3 +44,16 @@ test("ago text and month grid", () => {
   assert.equal(g.flat().filter(Boolean).length, 31);
   assert.equal(g[0].indexOf("2026-12-01"), 1); // 1 Dec 2026 is a Tuesday
 });
+
+test("one group per listing and short places text", async () => {
+  const { groupByListing, placesText } = await import("./postHistory.ts");
+  const h = buildHistory({
+    shares: [],
+    groupPosts: [1, 2, 3].map((i) => ({ listing_id: 7, group_url: `https://www.facebook.com/groups/g${i}`, status: "posted", posted_at: `2026-12-24T0${i}:00:00Z` })),
+    ticks: [],
+  });
+  const g = groupByListing(h);
+  assert.equal(g.length, 1);
+  assert.equal(g[0].items.length, 3);
+  assert.equal(placesText(g[0].items), "Facebook groups ×3");
+});
