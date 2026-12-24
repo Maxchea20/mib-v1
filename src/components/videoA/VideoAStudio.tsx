@@ -324,7 +324,7 @@ function Production({ listing }: { listing: StudioListing }) {
   }
   async function merge(job: Job) {
     setBusy("merge"); setError("");
-    const d = await api(`/api/video-a/jobs/${job.id}/merge`, { method: "POST" });
+    const d = await api(`/api/video-a/jobs/${job.id}/merge`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ retry: job.status === "merging" }) });
     if (d.error) setError(d.error);
     await loadJobs();
     setBusy("");
@@ -468,8 +468,9 @@ function Production({ listing }: { listing: StudioListing }) {
                 })}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button type="button" className={btn} disabled={busy !== "" || done === all} onClick={() => void runAll(job)}>{busy === "run" ? "Working… keep this page open" : "Make all scenes"}</button>
-                  <button type="button" className={primary} disabled={busy !== "" || done !== all} onClick={() => void merge(job)}>{busy === "merge" ? "Joining…" : "Merge all scenes in order"}</button>
+                  <button type="button" className={primary} disabled={busy !== "" || done !== all} onClick={() => void merge(job)}>{busy === "merge" ? "Joining…" : job.status === "merging" ? "Try joining again" : "Merge all scenes in order"}</button>
                 </div>
+                {job.status === "merging" && <p className="text-sm text-amber-800">Joining started but has not finished. If it has been more than a few minutes, press Try joining again. Your scenes are safe.</p>}
                 <p className="text-xs text-stone-500">Each scene is saved on its own first. After you merge, the separate scene clips are deleted and only the finished video is kept. Presenter scenes wait for you to approve the picture of you before spending video credits.</p>
                 {job.error_message && <p className="text-sm text-red-700">{job.error_message}</p>}
               </div>
