@@ -1,3 +1,4 @@
+import SectionNav, { WORKERS_TABS } from "@/components/SectionNav";
 export const dynamic = "force-dynamic";
 
 import Link from "next/link";
@@ -12,6 +13,7 @@ import IntakeBoard from "@/components/intake/IntakeBoard";
 export default function IntakePage() {
   return (
     <div className="max-w-4xl">
+      <SectionNav tabs={WORKERS_TABS} label="Workers" />
       <h1 className="text-3xl font-bold">Listing intake</h1>
       <p className="mt-2 text-slate-600">
         Add Facebook links one by one, with the co-broke agent&apos;s name. They are saved in the table first. Then they go to Becky on your PC, one

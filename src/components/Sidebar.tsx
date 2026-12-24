@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ITEMS } from "@/lib/nav";
+import { isIn, WEBSITE_TABS, WORKERS_TABS } from "@/components/SectionNav";
 import { isPostingPath } from "@/components/marketing/PostingNav";
 
 export default function Sidebar({ userInitial = "M" }: { userInitial?: string }) {
@@ -45,22 +46,12 @@ export default function Sidebar({ userInitial = "M" }: { userInitial?: string })
         <Link
           href="/intake"
           className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/intake")
+            isIn(WORKERS_TABS, pathname)
               ? "bg-[#f3eee6] text-[#1c1917]"
               : "text-[#d6d3d1] hover:bg-white/5"
           }`}
         >
-          Listing intake
-        </Link>
-        <Link
-          href="/queue"
-          className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/queue")
-              ? "bg-[#f3eee6] text-[#1c1917]"
-              : "text-[#d6d3d1] hover:bg-white/5"
-          }`}
-        >
-          Worker queue
+          Workers
         </Link>
         <Link
           href="/marketing/calendar"
@@ -85,22 +76,12 @@ export default function Sidebar({ userInitial = "M" }: { userInitial?: string })
         <Link
           href="/profile"
           className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/profile")
+            isIn(WEBSITE_TABS, pathname)
               ? "bg-[#f3eee6] text-[#1c1917]"
               : "text-[#d6d3d1] hover:bg-white/5"
           }`}
         >
-          My profile
-        </Link>
-        <Link
-          href="/vlog"
-          className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/vlog")
-              ? "bg-[#f3eee6] text-[#1c1917]"
-              : "text-[#d6d3d1] hover:bg-white/5"
-          }`}
-        >
-          Vlog
+          Website content
         </Link>
       </nav>
 
