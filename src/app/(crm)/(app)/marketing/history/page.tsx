@@ -1,6 +1,6 @@
+import PostingNav from "@/components/marketing/PostingNav";
 export const dynamic = "force-dynamic";
 
-import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { buildHistory, myDay } from "@/lib/postHistory";
 import { orderedPhotoUrls } from "@/lib/shareKit";
@@ -45,15 +45,12 @@ export default async function HistoryPage() {
 
   return (
     <div className="mx-auto max-w-7xl p-4 sm:p-6">
+      <PostingNav />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="label-caption mb-1">MARKETING</p>
           <h1 className="text-2xl font-bold text-stone-900 sm:text-3xl">Posting history</h1>
           <p className="mt-1 text-sm text-stone-600">What was posted, where, and when. Which listings you posted lately, and when.</p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/marketing/calendar" className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">Posting calendar</Link>
-          <Link href="/marketing/today" className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800">Today</Link>
         </div>
       </div>
       {failed > 0 && (

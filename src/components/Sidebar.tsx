@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { NAV_ITEMS } from "@/lib/nav";
+import { isPostingPath } from "@/components/marketing/PostingNav";
 
 export default function Sidebar({ userInitial = "M" }: { userInitial?: string }) {
   const pathname = usePathname();
@@ -62,34 +63,14 @@ export default function Sidebar({ userInitial = "M" }: { userInitial?: string })
           Worker queue
         </Link>
         <Link
-          href="/year-plan"
-          className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/year-plan")
-              ? "bg-[#f3eee6] text-[#1c1917]"
-              : "text-[#d6d3d1] hover:bg-white/5"
-          }`}
-        >
-          Year plan
-        </Link>
-        <Link
           href="/marketing/calendar"
           className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/marketing/calendar")
+            isPostingPath(pathname)
               ? "bg-[#f3eee6] text-[#1c1917]"
               : "text-[#d6d3d1] hover:bg-white/5"
           }`}
         >
-          Posting calendar
-        </Link>
-        <Link
-          href="/marketing/history"
-          className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/marketing/history")
-              ? "bg-[#f3eee6] text-[#1c1917]"
-              : "text-[#d6d3d1] hover:bg-white/5"
-          }`}
-        >
-          Posting history
+          Posting plan
         </Link>
         <Link
           href="/marketing/studio"
@@ -100,16 +81,6 @@ export default function Sidebar({ userInitial = "M" }: { userInitial?: string })
           }`}
         >
           Video studio
-        </Link>
-        <Link
-          href="/marketing/old-posts"
-          className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/marketing/old-posts")
-              ? "bg-[#f3eee6] text-[#1c1917]"
-              : "text-[#d6d3d1] hover:bg-white/5"
-          }`}
-        >
-          Old Facebook posts
         </Link>
         <Link
           href="/profile"
