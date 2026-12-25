@@ -146,6 +146,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
 
       <div className={box}>
         <p className={cap}>Photos, in the order they appear</p>
+        <p className="-mt-1 mb-3 text-xs text-stone-500">Make one clip at a time with the button under each photo, or all at once with the big button at the bottom. Finished clips are never made twice.</p>
         <ul className="space-y-3">
           {chosen.map((id, i) => {
             const p = byId.get(id);
@@ -175,6 +176,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
                     <button type="button" disabled={running} onClick={() => makeAll([id])} className="min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-bold text-stone-800 disabled:opacity-50">Make this one again ({per} credits)</button>
                   </div>
                 )}
+                {(!c || c.status === "idle") && <button type="button" disabled={running} onClick={() => makeAll([id])} data-testid="make-one" className="mt-2 min-h-11 w-full rounded-lg border border-[var(--copper)] px-3 text-sm font-bold text-[var(--copper)] disabled:opacity-50">Make just this clip ({per} credits)</button>}
                 {c?.status === "failed" && <button type="button" disabled={running} onClick={() => makeAll([id])} className="mt-2 min-h-11 rounded-lg border border-stone-300 px-3 text-sm font-bold text-stone-800 disabled:opacity-50">Try this one again ({per} credits)</button>}
               </li>
             );
@@ -192,7 +194,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
       </div>
 
       <button type="button" onClick={() => makeAll(todo)} disabled={running || todo.length === 0} data-testid="make-clips" className="min-h-14 w-full rounded-xl bg-[var(--copper)] px-4 text-base font-bold text-white disabled:opacity-60">
-        {running ? "Making clips… keep this page open" : todo.length === 0 ? "All clips are ready" : `Make ${todo.length} clip${todo.length === 1 ? "" : "s"} · about ${total} credits`}
+        {running ? "Making clips… keep this page open" : todo.length === 0 ? "All clips are ready" : `Make all ${todo.length} remaining clip${todo.length === 1 ? "" : "s"} · about ${total} credits`}
       </button>
       {running && (
         <div className="text-center">
