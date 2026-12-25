@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { FONT_JAKARTA600, FONT_JAKARTA800, FONT_PLAYFAIR700, LOGO_PNG } from "./assets.generated";
 import type { LoanCopy } from "../../site/loanEstimate";
-import { WIDTH, type EndCopy, type FactsCopy, type OpeningCopy, type VideoLang } from "./plan";
+import { WIDTH, type EndCopy, type PhotoInfo, type FactsCopy, type OpeningCopy, type VideoLang } from "./plan";
 
 /*
 | The words drawn on the video, as transparent pictures, in the same fonts and colours as the
@@ -23,7 +23,7 @@ const MUTED = "#A7A092";
 export const HEADER_H = 100;
 export const OPENING_H = 330;
 export const HOOK_H = 420;
-export const LABEL_H = 170;
+export const LABEL_H = 260;
 export const FACTS_H = 1200;
 export const LOAN_H = 1200;
 export const END_H = 1200;
@@ -34,8 +34,8 @@ export type SheetSpec = {
   opening: OpeningCopy;
   /** The big stop-the-scroll line, or null for the normal title card. */
   hook: string | null;
-  /** One entry per label band (empty labels get no band). */
-  labels: string[];
+  /** One entry per label band: the room name (may be empty) and one real fact about the property (may be null). */
+  labels: { text: string; info: PhotoInfo | null }[];
   facts: FactsCopy | null;
   /** The financing card: words plus the three amounts, already formatted. */
   loan: { copy: LoanCopy; down: string; amount: string; monthly: string } | null;
@@ -125,11 +125,17 @@ export async function renderSheet(spec: SheetSpec): Promise<{ png: Buffer; layou
         </div>
       ) : null}
 
-      {/* room labels */}
+      {/* room labels: room name, then one real fact */}
       {spec.labels.map((label, i) => (
         <div key={i} style={{ width: WIDTH, height: LABEL_H, display: "flex", flexDirection: "column", paddingLeft: 60, paddingRight: 60 }}>
-          <div style={{ display: "flex", width: 84, height: 6, backgroundColor: GOLD, borderRadius: 3, marginBottom: 20, marginTop: 20 }} />
-          <div style={{ display: "flex", fontFamily: head, fontWeight: w700, fontSize: Array.from(label).length > 16 ? 50 : 64, lineHeight: 1.12, color: CREAM }}>{label}</div>
+          <div style={{ display: "flex", width: 84, height: 6, backgroundColor: GOLD, borderRadius: 3, marginBottom: 16, marginTop: 20 }} />
+          {label.text ? <div style={{ display: "flex", fontFamily: head, fontWeight: w700, fontSize: Array.from(label.text).length > 16 ? 50 : 64, lineHeight: 1.12, color: CREAM }}>{label.text}</div> : null}
+          {label.info ? (
+            <div style={{ display: "flex", alignItems: "center", marginTop: label.text ? 12 : 0, fontFamily: body, fontWeight: w600, fontSize: Array.from(label.info.value).length > 26 ? 34 : 42, color: SOFT }}>
+              <div style={{ display: "flex", fontWeight: w800, fontSize: 26, letterSpacing: zh ? 3 : 4, textTransform: caps, color: GOLD, marginRight: 18 }}>{label.info.label}</div>
+              <div style={{ display: "flex" }}>{label.info.value}</div>
+            </div>
+          ) : null}
         </div>
       ))}
 

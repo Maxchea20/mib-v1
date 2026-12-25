@@ -7,7 +7,7 @@ import sharp, { type Sharp } from "sharp";
 import { renderSheet, type Slice } from "./overlays";
 import {
   ENCODER_ARGS, HEIGHT, LAYOUT, WIDTH,
-  buildFilterGraph, buildTimeline, cleanHook, endCopy, hookCopy, factsCopy, hasFacts, openingCopy, totalSeconds,
+  buildFilterGraph, buildTimeline, cleanHook, endCopy, hookCopy, factsCopy, hasFacts, openingCopy, photoInfos, totalSeconds,
   type HookStyle, type Length, type SceneInput, type VideoLang,
 } from "./plan";
 import type { ShareListing } from "../shareKit";
@@ -28,6 +28,8 @@ export type RenderInput = {
   photos: Buffer[];
   /** One label per photo (the first one is ignored: it gets the title card). */
   labels: string[];
+  /** One real fact under each photo's room name (default on). */
+  showInfo?: boolean;
   lang: VideoLang;
   length: Length;
   showPrice: boolean;
@@ -140,15 +142,16 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
   const estimate = input.showLoan ? loanEstimate(input.listing) : null;
   const hookStyle: HookStyle = input.hook ?? "off";
   const hookLine = hookStyle === "off" ? "" : cleanHook(input.hookText, input.lang) || hookCopy(input.listing, input.lang, hookStyle, input.showPrice);
-  const scenes = buildTimeline(input.photos.length, input.labels, { length: input.length, facts: useFacts, loan: estimate !== null, hook: hookLine !== "" });
+  const infos = input.showInfo === false ? [] : photoInfos(input.listing, input.lang, input.showPrice, input.photos.length);
+  const scenes = buildTimeline(input.photos.length, input.labels, { length: input.length, facts: useFacts, loan: estimate !== null, hook: hookLine !== "", infos });
 
   // words: one drawing pass for the whole video
-  const labelScenes = scenes.filter((s) => s.kind === "photo" && s.label !== "");
+  const labelScenes = scenes.filter((s) => s.kind === "photo" && (s.label !== "" || s.info !== null));
   const sheet = await renderSheet({
     lang: input.lang,
     opening: openingCopy(input.listing, input.lang, input.showPrice),
     hook: hookLine || null,
-    labels: labelScenes.map((s) => s.label),
+    labels: labelScenes.map((s) => ({ text: s.label, info: s.info })),
     facts: useFacts ? facts : null,
     loan: estimate ? { copy: loanCopy(estimate, input.lang), down: ringgit(estimate.downPayment), amount: ringgit(estimate.loanAmount), monthly: ringgit(estimate.monthly) } : null,
     end: endCopy(input.lang),

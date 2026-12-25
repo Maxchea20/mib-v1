@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  buildTimeline, secondsPerPhoto, totalFrames, totalSeconds, fadeOffsets, motionFor, defaultLabel, cleanLabel,
+  buildTimeline, photoInfos, secondsPerPhoto, totalFrames, totalSeconds, fadeOffsets, motionFor, defaultLabel, cleanLabel,
   buildFilterGraph, ENCODER_ARGS, openingCopy, hookCopy, cleanHook, MAX_HOOK, endCopy, factsCopy, hasFacts, FPS, FADE_FRAMES, MAX_PHOTOS, MAX_LABEL, LAYOUT,
 } from "./plan.ts";
 
@@ -11,11 +11,11 @@ const L = (o = {}) => ({ id: 3, title: "Double storey terrace", category: "Resid
 /* ------------------------------------------------- length depends on the photos */
 
 test("each photo's time depends on how many photos there are", () => {
-  assert.equal(secondsPerPhoto(3, "auto"), 3.6);
-  assert.equal(secondsPerPhoto(5, "auto"), 3.2);
-  assert.equal(secondsPerPhoto(8, "auto"), 2.9);
-  assert.equal(secondsPerPhoto(9, "auto"), 2.9);
-  assert.equal(secondsPerPhoto(12, "auto"), 2.6);
+  assert.equal(secondsPerPhoto(3, "auto"), 4.6);
+  assert.equal(secondsPerPhoto(5, "auto"), 4.2);
+  assert.equal(secondsPerPhoto(8, "auto"), 3.8);
+  assert.equal(secondsPerPhoto(9, "auto"), 3.8);
+  assert.equal(secondsPerPhoto(12, "auto"), 3.4);
   for (const n of [1, 4, 6, 9, 12]) assert.ok(secondsPerPhoto(n, "short") < secondsPerPhoto(n, "auto"), `short is shorter for ${n}`);
   assert.ok(secondsPerPhoto(12, "short") >= 2.0);
 });
@@ -23,16 +23,16 @@ test("each photo's time depends on how many photos there are", () => {
 test("total length: more photos give a longer video, but not in proportion", () => {
   const len = (n, length = "auto") => totalSeconds(buildTimeline(n, [], { length, facts: true }));
   assert.ok(len(3) < len(6) && len(6) < len(9) && len(9) < len(12));
-  assert.ok(len(12) < 36, `12 photos stays under 36 s, got ${len(12)}`);
+  assert.ok(len(12) < 48, `12 photos stays under 48 s, got ${len(12)}`);
   assert.ok(len(9, "short") < len(9, "auto") * 0.85);
   // the 9-photo listing from the bug report
-  assert.equal(totalSeconds(buildTimeline(9, [], { length: "auto", facts: true })), 28);
+  assert.equal(totalSeconds(buildTimeline(9, [], { length: "auto", facts: true })), 36);
 });
 
-test("timeline: opening, facts card after it, photos in order, closing card last", () => {
+test("timeline: opening, photos in order, facts card at the back, closing card last", () => {
   const t = buildTimeline(4, ["", "A", "B", "C"], { length: "auto", facts: true });
-  assert.deepEqual(t.map((s) => s.kind), ["opening", "facts", "photo", "photo", "photo", "end"]);
-  assert.deepEqual(t.map((s) => s.photo), [0, null, 1, 2, 3, null]);
+  assert.deepEqual(t.map((s) => s.kind), ["opening", "photo", "photo", "photo", "facts", "end"]);
+  assert.deepEqual(t.map((s) => s.photo), [0, 1, 2, 3, null, null]);
   assert.deepEqual(t.filter((s) => s.kind === "photo").map((s) => s.label), ["A", "B", "C"]);
   assert.deepEqual(t.map((s) => s.index), [0, 1, 2, 3, 4, 5]);
   assert.ok(t[0].seconds > t[2].seconds);                       // the opening stays a little longer
@@ -194,11 +194,14 @@ test("a hook replaces the title card with a shorter first scene", () => {
   assert.ok(hooked[0].motion);
 });
 
-test("the loan card is a slow scene right after the facts card, and only when asked", () => {
+test("the loan card is a slow scene right after the facts card, at the back, and only when asked", () => {
   const withLoan = buildTimeline(5, [], { length: "auto", facts: true, loan: true });
-  assert.deepEqual(withLoan.slice(0, 3).map((s) => s.kind), ["opening", "facts", "loan"]);
-  assert.ok(withLoan[2].seconds >= 5, "shown slowly");
-  assert.ok(withLoan[2].seconds > withLoan[1].seconds);
+  assert.deepEqual(withLoan.slice(-3).map((s) => s.kind), ["facts", "loan", "end"]);
+  assert.equal(withLoan[0].kind, "opening");
+  assert.ok(withLoan.slice(1, -3).every((s) => s.kind === "photo"), "every photo comes before the cards");
+  const [facts, loan] = withLoan.slice(-3);
+  assert.ok(loan.seconds >= 5, "shown slowly");
+  assert.ok(loan.seconds > facts.seconds);
   const without = buildTimeline(5, [], { length: "auto", facts: true });
   assert.ok(!without.some((s) => s.kind === "loan"));
 });
@@ -207,4 +210,30 @@ test("imported photos (Photo 1, Photo 2...) get no room label in a video", () =>
   assert.equal(defaultLabel("Photo 3", "en"), "");
   assert.equal(defaultLabel("Photo 12", "zh"), "");
   assert.equal(defaultLabel("Kitchen", "en"), "Kitchen");
+});
+
+test("each photo gets a different real fact from the listing, never an invented one", () => {
+  const info = photoInfos(L(), "en", true, 6);
+  assert.equal(info[0], null);                                  // the opening scene already has title, price and place
+  assert.equal(info.filter(Boolean).length, 5);
+  assert.deepEqual(info[1], { label: "Built-up", value: "1,650 sqft" });
+  assert.equal(new Set(info.slice(1).map((x) => x.label)).size, 5, "no fact repeats while there are enough facts");
+  const text = JSON.stringify(info);
+  assert.ok(text.includes("Freehold") && text.includes("Ipoh"));
+  // a listing with almost nothing filled in shows only what exists
+  const bare = photoInfos(L({ built_up: null, land_size: null, bedrooms: 0, bathrooms: 0, tenure: null, price: null, area: null, city: "Ipoh", state: null }), "en", true, 4);
+  assert.ok(bare.slice(1).every((x) => x && ["Location", "Type"].includes(x.label)));
+});
+
+test("the price stays off the photos when the price is hidden; Malay and Chinese labels are used", () => {
+  assert.ok(!JSON.stringify(photoInfos(L(), "en", false, 12)).includes("595"));
+  assert.ok(photoInfos(L(), "ms", true, 3)[1].label === "Binaan");
+  assert.ok(photoInfos(L(), "zh", true, 3)[1].label === "建筑面积");
+  assert.deepEqual(photoInfos(L(), "en", true, 0), []);
+});
+
+test("the facts are added to the photo scenes of the timeline", () => {
+  const infos = photoInfos(L(), "en", true, 4);
+  const t = buildTimeline(4, [], { length: "auto", facts: false, infos });
+  assert.deepEqual(t.filter((s) => s.kind === "photo").map((s) => s.info?.label), ["Built-up", "Bedrooms", "Bathrooms"]);
 });
