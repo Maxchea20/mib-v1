@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
 import { verticalUrlFor } from "@/lib/photoSize";
-import { clipBody, clipPrompt, creditsFor, isModel, isMove, snapSeconds } from "@/lib/walkthrough/models";
+import { clipBody, clipPrompt, creditsFor, isModel, isMove, isStrength, snapSeconds } from "@/lib/walkthrough/models";
 import { pollClip, startClip } from "@/lib/walkthrough/runway";
 
 /*
@@ -46,6 +46,7 @@ export async function POST(request: Request) {
   if (!Number.isSafeInteger(propertyId) || propertyId <= 0 || !Number.isSafeInteger(photoId) || photoId <= 0) return bad("Missing listing or photo.");
   if (!isModel(body.model)) return bad("Choose one of the listed models.");
   if (!isMove(body.move)) return bad("Choose a camera move.");
+  const strength = isStrength(body.strength) ? body.strength : "normal";
   const seconds = snapSeconds(body.model, Number(body.seconds));
 
   const supabase = await createClient();
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
     if (vertical) { try { source = await download(vertical); } catch { /* no vertical copy yet */ } }
     source ??= await download(photo.image_url as string);
     const jpeg = await sharp(source, { failOn: "none" }).rotate().resize(720, 1280, { fit: "cover", position: "centre" }).jpeg({ quality: 88 }).toBuffer();
-    const taskId = await startClip(clipBody(body.model, `data:image/jpeg;base64,${jpeg.toString("base64")}`, clipPrompt(body.move), seconds));
+    const taskId = await startClip(clipBody(body.model, `data:image/jpeg;base64,${jpeg.toString("base64")}`, clipPrompt(body.move, strength), seconds));
     return NextResponse.json({ ok: true, taskId, seconds, credits: creditsFor(body.model, seconds) });
   } catch (e) {
     return bad(e instanceof Error ? e.message : "Could not start the clip.", 502);

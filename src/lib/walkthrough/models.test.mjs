@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import ffmpegPath from "ffmpeg-static";
-import { MODELS, MOVE_IDS, clipBody, clipPrompt, creditsFor, defaultMove, isModel, isMove, joinArgs, joinedSeconds, snapSeconds } from "./models.ts";
+import { MODELS, MOVES, MOVE_IDS, STRENGTHS, isStrength, clipBody, clipPrompt, creditsFor, defaultMove, isModel, isMove, joinArgs, joinedSeconds, snapSeconds } from "./models.ts";
 import { runFfmpeg } from "./ffmpeg.ts";
 
 test("every model has a price and snaps a length to one it accepts", () => {
@@ -46,7 +46,8 @@ test("the request for each model is silent, vertical and uses only allowed field
 test("validators and defaults", () => {
   assert.ok(isModel("veo3.1_fast") && !isModel("gen3") && !isModel(undefined));
   assert.ok(isMove("pan-left") && !isMove("fly"));
-  assert.equal(MOVE_IDS.length, 8);
+  assert.equal(MOVE_IDS.length, 13);
+  assert.ok(isStrength("strong") && !isStrength("max"));
   assert.notEqual(defaultMove(0), defaultMove(1));
   assert.equal(defaultMove(6), defaultMove(0));
 });
@@ -56,6 +57,22 @@ test("the prompt names the move and forbids changing the room", () => {
   assert.ok(p.includes("left to right"));
   assert.ok(/do not add, remove, move or change/i.test(p));
   assert.ok(/No people/.test(p));
+});
+
+test("every move has words for every strength, and a stronger strength asks for more", () => {
+  assert.equal(STRENGTHS.length, 3);
+  for (const m of MOVE_IDS) {
+    assert.ok(MOVES[m].label);
+    for (const st of ["subtle", "normal", "strong"]) assert.ok(MOVES[m][st].length > 20, `${m} ${st}`);
+    if (m !== "still") assert.notEqual(MOVES[m].subtle, MOVES[m].strong, m);
+  }
+  const subtle = clipPrompt("zoom-in", "subtle"), strong = clipPrompt("zoom-in", "strong");
+  assert.ok(/very slow/i.test(subtle) && !/very slow/i.test(strong));
+  assert.ok(/double/.test(strong));
+  // every strength still forbids changing the room
+  for (const st of ["subtle", "normal", "strong"]) assert.ok(/do not add, remove, move or change/i.test(clipPrompt("orbit-left", st)), st);
+  assert.equal(clipPrompt("pan-left"), clipPrompt("pan-left", "normal"));
+  assert.ok(clipPrompt("whip-pan", "strong").includes("motion blur"));
 });
 
 test("joining: cut adds the lengths, fade overlaps by 0.3 s", () => {

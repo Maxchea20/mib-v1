@@ -58,17 +58,99 @@ export function clipBody(id: ModelId, promptImage: string, promptText: string, s
 
 /* ------------------------------------------------------------------ camera moves */
 
-export type Move = "walk-in" | "zoom-in" | "zoom-out" | "pan-right" | "pan-left" | "tilt-up" | "tilt-down" | "still";
+export type Move =
+  | "walk-in" | "zoom-in" | "zoom-out" | "pan-right" | "pan-left" | "tilt-up" | "tilt-down"
+  | "orbit-left" | "orbit-right" | "rise" | "push-fast" | "whip-pan" | "still";
+/** How much the camera moves. The wording is stronger, but every strength still says the room must not change. */
+export type Strength = "subtle" | "normal" | "strong";
+export const STRENGTHS: { id: Strength; label: string }[] = [
+  { id: "subtle", label: "Subtle" },
+  { id: "normal", label: "Normal" },
+  { id: "strong", label: "Strong" },
+];
+export const isStrength = (v: unknown): v is Strength => v === "subtle" || v === "normal" || v === "strong";
 
-export const MOVES: Record<Move, { label: string; text: string }> = {
-  "walk-in": { label: "Walk in", text: "Slow, smooth forward glide into the room, as if walking in." },
-  "zoom-in": { label: "Zoom in", text: "Slow, smooth push-in toward the centre of the scene." },
-  "zoom-out": { label: "Zoom out", text: "Slow, smooth pull-back revealing more of the room." },
-  "pan-right": { label: "Pan left to right", text: "Slow, smooth pan from left to right." },
-  "pan-left": { label: "Pan right to left", text: "Slow, smooth pan from right to left." },
-  "tilt-up": { label: "Tilt up", text: "Slow, smooth tilt from the bottom of the scene up to the top." },
-  "tilt-down": { label: "Tilt down", text: "Slow, smooth tilt from the top of the scene down to the bottom." },
-  still: { label: "Hold still", text: "Locked-off camera with only very slight natural movement." },
+type MoveDef = { label: string } & Record<Strength, string>;
+
+export const MOVES: Record<Move, MoveDef> = {
+  "walk-in": {
+    label: "Walk in",
+    subtle: "Slow, gentle forward glide into the room.",
+    normal: "Smooth forward glide into the room, travelling a clear distance, as if walking in.",
+    strong: "Confident, fast forward dolly deep into the room, travelling several metres, with strong depth and parallax.",
+  },
+  "zoom-in": {
+    label: "Zoom in",
+    subtle: "Very slow, gentle push-in toward the centre of the scene.",
+    normal: "Smooth push-in toward the centre, the scene growing clearly larger in the frame.",
+    strong: "Strong, clearly visible push-in toward the centre, ending at about double the starting size.",
+  },
+  "zoom-out": {
+    label: "Zoom out",
+    subtle: "Very slow, gentle pull-back revealing a little more of the scene.",
+    normal: "Smooth pull-back, revealing clearly more of the scene.",
+    strong: "Strong, clearly visible pull-back, ending with the view about twice as wide as it started.",
+  },
+  "pan-right": {
+    label: "Pan left to right",
+    subtle: "Slow, gentle pan from left to right.",
+    normal: "Smooth pan from left to right, sweeping across a clear part of the scene.",
+    strong: "Wide, sweeping pan from the far left to the far right, crossing most of the scene.",
+  },
+  "pan-left": {
+    label: "Pan right to left",
+    subtle: "Slow, gentle pan from right to left.",
+    normal: "Smooth pan from right to left, sweeping across a clear part of the scene.",
+    strong: "Wide, sweeping pan from the far right to the far left, crossing most of the scene.",
+  },
+  "tilt-up": {
+    label: "Tilt up",
+    subtle: "Slow, gentle tilt from the bottom of the scene upward.",
+    normal: "Smooth tilt from the bottom of the scene up toward the top, covering a clear part of the height.",
+    strong: "Big, sweeping tilt from the ground all the way up to the top of the scene.",
+  },
+  "tilt-down": {
+    label: "Tilt down",
+    subtle: "Slow, gentle tilt from the top of the scene downward.",
+    normal: "Smooth tilt from the top of the scene down toward the bottom, covering a clear part of the height.",
+    strong: "Big, sweeping tilt from the very top of the scene all the way down to the ground.",
+  },
+  "orbit-left": {
+    label: "Orbit left",
+    subtle: "The camera arcs very slightly to the left around the centre of the scene.",
+    normal: "The camera arcs smoothly around the centre of the scene to the left, keeping it in the middle of the frame.",
+    strong: "Wide, clearly visible orbit: the camera arcs far around the centre of the scene to the left, keeping it in the middle of the frame.",
+  },
+  "orbit-right": {
+    label: "Orbit right",
+    subtle: "The camera arcs very slightly to the right around the centre of the scene.",
+    normal: "The camera arcs smoothly around the centre of the scene to the right, keeping it in the middle of the frame.",
+    strong: "Wide, clearly visible orbit: the camera arcs far around the centre of the scene to the right, keeping it in the middle of the frame.",
+  },
+  rise: {
+    label: "Pull back and rise",
+    subtle: "The camera pulls back and rises slightly.",
+    normal: "The camera pulls back and rises smoothly, revealing more of the scene from higher up.",
+    strong: "The camera pulls far back and climbs high, like a crane shot, revealing the whole scene from above.",
+  },
+  "push-fast": {
+    label: "Fast push-in",
+    subtle: "Brisk push-in toward the centre of the scene.",
+    normal: "Quick, energetic push-in toward the centre of the scene.",
+    strong: "Very fast, dramatic push-in toward the centre of the scene.",
+  },
+  "whip-pan": {
+    label: "Whip pan",
+    subtle: "Brisk pan to the right.",
+    normal: "Quick whip pan to the right, with natural motion blur.",
+    strong: "Very fast whip pan to the right across the whole scene, with strong motion blur.",
+  },
+  still: {
+    label: "Hold still",
+    subtle: "Locked-off camera with only very slight natural movement.",
+    normal: "Locked-off camera with only very slight natural movement.",
+    strong: "Locked-off camera with only very slight natural movement.",
+  },
 };
 export const MOVE_IDS = Object.keys(MOVES) as Move[];
 export const isMove = (v: unknown): v is Move => typeof v === "string" && v in MOVES;
@@ -77,9 +159,14 @@ const CYCLE: Move[] = ["walk-in", "pan-right", "zoom-in", "pan-left", "tilt-up",
 /** A varied default move for the n-th chosen photo. */
 export const defaultMove = (index: number): Move => CYCLE[index % CYCLE.length];
 
-/** The words sent to Runway. The room must not change: AI invents geometry when it is not told not to. */
-export function clipPrompt(move: Move): string {
-  return `Real estate walkthrough shot. Keep the room exactly as in the photo: do not add, remove, move or change any furniture, walls, doors, windows or fixtures. No people. ${MOVES[move].text} Steady, natural light, no sudden changes.`;
+/**
+ * The words sent to Runway. The room must not change: AI invents geometry when it is not told not to.
+ * Only the camera moves; stronger strengths ask for a bigger move but keep the same rule.
+ */
+export function clipPrompt(move: Move, strength: Strength = "normal"): string {
+  const rule = "Real estate walkthrough shot. Keep the room exactly as in the photo: do not add, remove, move or change any furniture, walls, doors, windows, buildings or fixtures. No people.";
+  const tail = strength === "subtle" ? "Steady, natural light, no sudden changes." : strength === "normal" ? "Natural light, steady exposure." : "Only the camera moves: every object keeps its exact shape and position. Natural light.";
+  return `${rule} ${MOVES[move][strength]} ${tail}`;
 }
 
 /* ------------------------------------------------------------------ joining */

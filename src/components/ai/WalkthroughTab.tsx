@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MODELS, MOVE_IDS, MOVES, creditsFor, defaultMove, isMove, modelDef, snapSeconds, type JoinStyle, type ModelId, type Move } from "@/lib/walkthrough/models";
+import { MODELS, MOVE_IDS, MOVES, STRENGTHS, creditsFor, defaultMove, isMove, isStrength, modelDef, snapSeconds, type JoinStyle, type ModelId, type Move, type Strength } from "@/lib/walkthrough/models";
 import { sortPhotos, type Photo } from "@/components/ai/QuickVideoTab";
 
 /*
@@ -21,6 +21,8 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
 
   const [chosen, setChosen] = useState<number[]>(() => photos.slice(0, 6).map((p) => p.id));
   const [moves, setMoves] = useState<Record<number, Move>>({});
+  const [strengths, setStrengths] = useState<Record<number, Strength>>({});
+  const [allStrength, setAllStrength] = useState<Strength>("normal");
   const [model, setModel] = useState<ModelId>("gen4_turbo");
   const [seconds, setSeconds] = useState(4);
   const [style, setStyle] = useState<JoinStyle>("cut");
@@ -44,6 +46,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
   const todo = chosen.filter((id) => clips[id]?.status !== "done");
   const total = todo.length * per;
   const moveOf = (id: number): Move => moves[id] ?? defaultMove(chosen.indexOf(id));
+  const strengthOf = (id: number): Strength => strengths[id] ?? allStrength;
   const slotOf = (id: number) => {
     if (!slots.current.has(id)) slots.current.set(id, slots.current.size + 1);
     return slots.current.get(id)!;
@@ -57,7 +60,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
     const n = slotOf(id);
     patch(id, { status: "working", error: undefined, seconds: secs, model });
     try {
-      const start = await fetch("/api/walkthrough/clip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, photoId: id, model, move: moveOf(id), seconds: secs }) });
+      const start = await fetch("/api/walkthrough/clip", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, photoId: id, model, move: moveOf(id), strength: strengthOf(id), seconds: secs }) });
       const s = await start.json();
       if (!start.ok) throw new Error(s.error || "Could not start the clip.");
       for (let i = 0; i < 120; i++) {
@@ -141,6 +144,13 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
             <button key={v} type="button" disabled={running} onClick={() => setSeconds(v)} aria-pressed={secs === v} className={seg(secs === v)}>{v} s</button>
           ))}
         </div>
+        <p className={`${cap} mt-4`}>How much the camera moves (all photos)</p>
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Camera strength">
+          {STRENGTHS.map((x) => (
+            <button key={x.id} type="button" disabled={running} onClick={() => { setAllStrength(x.id); setStrengths({}); }} aria-pressed={allStrength === x.id} className={seg(allStrength === x.id)}>{x.label}</button>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-stone-500">Strong asks for a much bigger move. It shows more of the room, but the AI is more likely to bend or invent parts of the building, so check every clip. You can also set it for one photo below.</p>
         <p className="mt-2 text-sm font-semibold text-stone-700" data-testid="cost">{per} credits per clip with {modelDef(model).label}.</p>
       </div>
 
@@ -161,6 +171,9 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
                     <p className="truncate text-sm font-bold text-stone-900">{i + 1}. {p.photo_type || "Photo"}</p>
                     <select value={moveOf(id)} disabled={running} onChange={(e) => { const v = e.target.value; if (isMove(v)) setMoves((m) => ({ ...m, [id]: v })); }} aria-label="Camera move" className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-2 text-sm">
                       {MOVE_IDS.map((m) => <option key={m} value={m}>{MOVES[m].label}</option>)}
+                    </select>
+                    <select value={strengthOf(id)} disabled={running} onChange={(e) => { const v = e.target.value; if (isStrength(v)) setStrengths((m) => ({ ...m, [id]: v })); }} aria-label="Camera strength" className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-2 text-sm">
+                      {STRENGTHS.map((x) => <option key={x.id} value={x.id}>{x.label} move</option>)}
                     </select>
                     {c && c.status !== "idle" && <p className={`mt-1 text-xs font-semibold ${c.status === "failed" ? "text-red-700" : c.status === "done" ? "text-green-700" : "text-stone-600"}`}>{badge[c.status]}{c.error ? `: ${c.error}` : ""}</p>}
                   </div>
