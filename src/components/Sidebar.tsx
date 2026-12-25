@@ -64,16 +64,6 @@ export default function Sidebar({ userInitial = "M" }: { userInitial?: string })
           Posting plan
         </Link>
         <Link
-          href="/marketing/studio"
-          className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
-            pathname?.startsWith("/marketing/studio")
-              ? "bg-[#f3eee6] text-[#1c1917]"
-              : "text-[#d6d3d1] hover:bg-white/5"
-          }`}
-        >
-          Video studio
-        </Link>
-        <Link
           href="/profile"
           className={`flex items-center px-3 py-2.5 rounded-xl text-sm ${
             isIn(WEBSITE_TABS, pathname)
