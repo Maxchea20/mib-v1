@@ -1,26 +1,7 @@
-import Sidebar from "@/components/Sidebar";
-import TopBar from "@/components/TopBar";
+import { redirect } from "next/navigation";
 
+// The old placeholder welcome page drew the desktop sidebar at every screen size and its menu button did nothing on a phone.
+// The real Home lives at /dashboard, inside the app shell with the phone menu and bottom bar.
 export default function Home() {
-  return (
-    <div className="flex min-h-screen bg-slate-100">
-      <Sidebar />
-
-      <main className="flex-1">
-        <TopBar />
-
-        <div className="p-8">
-          <div className="rounded-xl bg-white p-8 shadow">
-            <h1 className="text-3xl font-bold">
-              Welcome to Max Intelligence Business 🚀
-            </h1>
-
-            <p className="mt-3 text-slate-600">
-              Your Real Estate Operating System has officially begun.
-            </p>
-          </div>
-        </div>
-      </main>
-    </div>
-  );
+  redirect("/dashboard");
 }
