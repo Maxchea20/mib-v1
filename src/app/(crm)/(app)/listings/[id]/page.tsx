@@ -12,6 +12,7 @@ import AIDescriptionButton from "@/components/ai/AIDescriptionButton";
 import AIHighlightsButton from "@/components/ai/AIHighlightsButton";
 import AIDesignTab from "@/components/ai/AIDesignTab";
 import QuickVideoTab from "@/components/ai/QuickVideoTab";
+import WalkthroughTab from "@/components/ai/WalkthroughTab";
 import PublicToggle from "@/components/listings/PublicToggle";
 import ShareKit from "@/components/listings/ShareKit";
 import SendPhotos from "@/components/listings/SendPhotos";
@@ -221,7 +222,7 @@ export default async function ListingProfilePage({ params }: Props) {
         }
         gallery={<MediaManager propertyId={listing.id} category={listing.category} />}
         aiDesign={<AIDesignTab key={`ai-design-${listing.id}`} listing={listing} />}
-        aiVideo={<QuickVideoTab key={`quick-video-${listing.id}`} listing={listing} />}
+        aiVideo={<div className="space-y-6"><QuickVideoTab key={`quick-video-${listing.id}`} listing={listing} /><WalkthroughTab key={`walkthrough-${listing.id}`} listing={listing} /></div>}
         share={<><SendPhotos key={`send-${listing.id}`} listing={listing} photos={listing.property_photos} /><ShareKit key={`share-${listing.id}`} listing={listing} /></>}
       />
 

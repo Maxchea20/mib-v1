@@ -12,6 +12,11 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["ffmpeg-static"],
 
   outputFileTracingIncludes: {
+    "/api/walkthrough/join": ["./node_modules/ffmpeg-static/ffmpeg"],
+    "/api/walkthrough/clip": [
+      "./node_modules/@img/sharp-linux-x64/**/*",
+      "./node_modules/@img/sharp-libvips-linux-x64/**/*",
+    ],
     "/api/video/quick": [
       "./node_modules/ffmpeg-static/ffmpeg",
       "./node_modules/@img/sharp-linux-x64/**/*",

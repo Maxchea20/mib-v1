@@ -12,7 +12,7 @@ import { loanEstimate } from "@/site/loanEstimate";
 | Nothing is invented by AI, so the video always shows the property as it is.
 */
 
-type Photo = { id: number; photo_type: string | null; image_url: string | null };
+export type Photo = { id: number; photo_type: string | null; image_url: string | null };
 type Listing = ShareListing & { headline?: string | null; property_photos?: Photo[] };
 type Project = { id: string; final_video_url: string | null; completed_at: string | null };
 
@@ -24,7 +24,7 @@ const ORDER: Record<string, string[]> = {
   Land: ["Front View", "Road Frontage", "Left Boundary", "Right Boundary", "Surrounding Area", "Drone View"],
 };
 
-function sortPhotos(category: string | null | undefined, photos: Photo[]): Photo[] {
+export function sortPhotos(category: string | null | undefined, photos: Photo[]): Photo[] {
   const order = ORDER[category ?? ""] ?? [];
   const rank = (p: Photo) => {
     const i = order.indexOf(p.photo_type ?? "");
