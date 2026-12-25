@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/apiAuth";
 import { planScene, type SceneSpec } from "@/lib/sceneVideo";
+import { cleanVoice } from "@/lib/videoA/voiceStyle";
 import { audioSeconds, mergeClips, MergeTimeoutError, type MergeClip } from "@/lib/videoA/merge";
 import { admin, isId, VIDEO_BUCKET } from "@/lib/videoA/server";
 
@@ -64,6 +65,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
         await writeFile(vf, Buffer.from(await v.data.arrayBuffer()));
         clip.voicePath = vf;
         clip.voiceSeconds = await audioSeconds(vf);
+        clip.voiceTempo = cleanVoice((s.spec as { voice?: unknown }).voice).speed;
         voiceFilesToDelete.push(vp);
       }
       clips.push(clip);
