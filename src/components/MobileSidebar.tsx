@@ -61,13 +61,6 @@ export default function MobileSidebar({ open, onClose }: Props) {
             Posting plan
           </Link>
           <Link
-            href="/marketing/studio"
-            onClick={onClose}
-            className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
-          >
-            Video studio
-          </Link>
-          <Link
             href="/profile"
             onClick={onClose}
             className="flex items-center rounded-xl px-4 py-3 text-[var(--ink)] hover:bg-[var(--paper)]"
