@@ -41,6 +41,7 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
   const [showFacts, setShowFacts] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
   const [showLoan, setShowLoan] = useState(true);
+  const [showInfo, setShowInfo] = useState(true);
   const [hook, setHook] = useState<HookStyle>("question");
   const [hookEdit, setHookEdit] = useState<string | null>(null);
   const [chosen, setChosen] = useState<number[]>(() => photos.slice(0, 8).map((p) => p.id));
@@ -170,6 +171,7 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
           showPrice,
           showFacts,
           showLoan: loanOk && showLoan,
+          showInfo,
           hook,
           hookText: hook === "off" ? "" : hookLine,
           vertical: useVertical,
@@ -332,10 +334,14 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
         <p className="mt-2 text-sm font-semibold text-stone-700" data-testid="estimate">
           {estimate > 0 ? `About ${Math.round(estimate)} seconds for ${chosen.length} photo${chosen.length === 1 ? "" : "s"}.` : "Choose at least one photo."}
         </p>
-        <p className="text-xs text-stone-500">Each photo gets the time it needs: fewer photos stay on screen longer, more photos move on faster.</p>
+        <p className="text-xs text-stone-500">The photos come first and stay on screen longer; the facts and loan cards come at the end.</p>
         <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 text-sm font-bold">
           <input type="checkbox" checked={showPrice} onChange={(e) => setShowPrice(e.target.checked)} className="h-5 w-5 accent-[var(--copper)]" />
           Show the price on the video
+        </label>
+        <label className="flex min-h-12 cursor-pointer items-center gap-3 text-sm font-bold">
+          <input type="checkbox" checked={showInfo} onChange={(e) => setShowInfo(e.target.checked)} className="h-5 w-5 accent-[var(--copper)]" />
+          Show a fact on each photo (size, rooms, tenure, place)
         </label>
         <label className={`flex min-h-12 items-center gap-3 text-sm font-bold ${factsOk ? "cursor-pointer" : "opacity-50"}`}>
           <input type="checkbox" checked={showFacts && factsOk} disabled={!factsOk} onChange={(e) => setShowFacts(e.target.checked)} className="h-5 w-5 accent-[var(--copper)]" />

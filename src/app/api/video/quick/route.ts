@@ -81,6 +81,7 @@ export async function POST(request: Request) {
   const showPrice = body.showPrice !== false;
   const showFacts = body.showFacts !== false;
   const showLoan = body.showLoan !== false;
+  const showInfo = body.showInfo !== false;
   const hook: HookStyle = HOOK_STYLES.includes(body.hook as HookStyle) ? (body.hook as HookStyle) : "off";
   const hookText = cleanHook(body.hookText, lang);
   const labelsIn = Array.isArray(body.labels) ? body.labels : [];
@@ -133,6 +134,7 @@ export async function POST(request: Request) {
       showPrice,
       showFacts,
       showLoan,
+      showInfo,
       hook,
       hookText,
       ffmpegBudgetMs: TOTAL_BUDGET_MS - downloaded,

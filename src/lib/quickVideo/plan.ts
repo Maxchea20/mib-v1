@@ -106,6 +106,8 @@ export type Scene = {
   seconds: number;
   /** Room label shown on a "photo" scene (empty = no label). */
   label: string;
+  /** One real fact about the property shown under the label (a photo scene only). */
+  info: PhotoInfo | null;
   motion: Motion | null;
 };
 
@@ -127,29 +129,31 @@ export function motionFor(photoIndex: number): Motion {
 
 /** Seconds each photo stays on screen: fewer photos get more time, many photos get less. */
 export function secondsPerPhoto(photoCount: number, length: Length): number {
-  const base = photoCount <= 4 ? 3.6 : photoCount <= 6 ? 3.2 : photoCount <= 9 ? 2.9 : 2.6;
+  const base = photoCount <= 4 ? 4.6 : photoCount <= 6 ? 4.2 : photoCount <= 9 ? 3.8 : 3.4;
   if (length === "auto") return base;
   return Math.max(2.0, Math.round(base * 0.72 * 10) / 10);
 }
 
 const frames = (seconds: number) => Math.round(seconds * FPS);
 
-export type TimelineOptions = { length: Length; facts: boolean; /** Add the financing card after the facts card (shown slowly, it has more to read). */ loan?: boolean; /** Open with a short, big "hook" line instead of the title card. */ hook?: boolean };
+export type TimelineOptions = { length: Length; /** One fact per photo (index = photo number), from photoInfos(). */ infos?: (PhotoInfo | null)[]; facts: boolean; /** Add the financing card after the facts card (shown slowly, it has more to read). */ loan?: boolean; /** Open with a short, big "hook" line instead of the title card. */ hook?: boolean };
 
 export function buildTimeline(photoCount: number, labels: string[], o: TimelineOptions): Scene[] {
   const n = Math.max(1, Math.min(MAX_PHOTOS, Math.floor(photoCount)));
   const per = secondsPerPhoto(n, o.length);
   const short = o.length === "short";
+  const infos = o.infos ?? [];
   const scenes: Omit<Scene, "index">[] = [];
 
-  if (o.hook) scenes.push({ kind: "hook", photo: 0, frames: frames(short ? 2.0 : 2.6), seconds: 0, label: "", motion: motionFor(0) });
-  else scenes.push({ kind: "opening", photo: 0, frames: frames(per + 0.4), seconds: 0, label: "", motion: motionFor(0) });
-  if (o.facts) scenes.push({ kind: "facts", photo: null, frames: frames(short ? 2.8 : 3.4), seconds: 0, label: "", motion: null });
-  if (o.loan) scenes.push({ kind: "loan", photo: null, frames: frames(short ? 4.4 : 5.4), seconds: 0, label: "", motion: null });
+  if (o.hook) scenes.push({ kind: "hook", photo: 0, frames: frames(short ? 2.0 : 2.6), seconds: 0, label: "", info: null, motion: motionFor(0) });
+  else scenes.push({ kind: "opening", photo: 0, frames: frames(per + 0.4), seconds: 0, label: "", info: null, motion: motionFor(0) });
   for (let i = 1; i < n; i++) {
-    scenes.push({ kind: "photo", photo: i, frames: frames(per), seconds: 0, label: cleanLabel(labels[i]), motion: motionFor(i) });
+    scenes.push({ kind: "photo", photo: i, frames: frames(per), seconds: 0, label: cleanLabel(labels[i]), info: infos[i] ?? null, motion: motionFor(i) });
   }
-  scenes.push({ kind: "end", photo: null, frames: frames(short ? 2.4 : 3.0), seconds: 0, label: "", motion: null });
+  // The property comes first; the cards (facts, then financing) sit at the back, just before the closing card.
+  if (o.facts) scenes.push({ kind: "facts", photo: null, frames: frames(short ? 2.8 : 3.4), seconds: 0, label: "", info: null, motion: null });
+  if (o.loan) scenes.push({ kind: "loan", photo: null, frames: frames(short ? 4.4 : 5.4), seconds: 0, label: "", info: null, motion: null });
+  scenes.push({ kind: "end", photo: null, frames: frames(short ? 2.4 : 3.0), seconds: 0, label: "", info: null, motion: null });
 
   return scenes.map((s, index) => ({ ...s, index, seconds: s.frames / FPS }));
 }
@@ -394,6 +398,51 @@ export function factsCopy(l: Listing, lang: VideoLang, showPrice: boolean): Fact
   if (place) rows.push({ label: L.place, value: place });
 
   return { heading: L.heading, rows: rows.slice(0, 5) };
+}
+
+export type PhotoInfo = { label: string; value: string };
+
+/**
+ * One real fact per photo, so each picture tells the viewer something instead of only naming the room.
+ * The facts are taken in turn from what the listing really has (size, rooms, tenure, place, price) and start again
+ * if there are more photos than facts. Photo 0 is the opening scene, which already shows the title, price and place.
+ */
+export function photoInfos(l: Listing, lang: VideoLang, showPrice: boolean, photoCount: number): (PhotoInfo | null)[] {
+  const W = {
+    built: { en: "Built-up", ms: "Binaan", zh: "建筑面积" }[lang],
+    land: { en: "Land", ms: "Tanah", zh: "土地面积" }[lang],
+    size: { en: "Size", ms: "Saiz", zh: "面积" }[lang],
+    beds: { en: "Bedrooms", ms: "Bilik tidur", zh: "卧室" }[lang],
+    baths: { en: "Bathrooms", ms: "Bilik air", zh: "卫浴" }[lang],
+    tenure: { en: "Tenure", ms: "Pegangan", zh: "地契" }[lang],
+    place: { en: "Location", ms: "Lokasi", zh: "地点" }[lang],
+    price: { en: "Price", ms: "Harga", zh: "价格" }[lang],
+    type: { en: "Type", ms: "Jenis", zh: "类型" }[lang],
+  };
+  const pool: PhotoInfo[] = [];
+  const built = sizeWithUnit(l.built_up);
+  const land = sizeWithUnit(l.land_size);
+  if (l.category === "Land") {
+    if (land) pool.push({ label: W.land, value: land });
+  } else {
+    if (built) pool.push({ label: W.built, value: built });
+    if (land && land !== built) pool.push({ label: W.land, value: land });
+  }
+  if ((l.bedrooms ?? 0) > 0) pool.push({ label: W.beds, value: String(l.bedrooms) });
+  if ((l.bathrooms ?? 0) > 0) pool.push({ label: W.baths, value: String(l.bathrooms) });
+  const tenureRaw = (l.tenure ?? "").replace(/_/g, " ").trim();
+  if (tenureRaw) {
+    const known = TENURE[tenureRaw.toLowerCase()];
+    pool.push({ label: W.tenure, value: known ? known[lang] : tenureRaw.charAt(0).toUpperCase() + tenureRaw.slice(1) });
+  }
+  const place = placeFor(l, lang);
+  if (place) pool.push({ label: W.place, value: place });
+  const price = showPrice ? priceText(l, lang) : "";
+  if (price) pool.push({ label: W.price, value: price });
+  const type = typeLabel(l, lang).split(" / ")[0].trim();
+  if (type) pool.push({ label: W.type, value: type });
+
+  return Array.from({ length: photoCount }, (_, i) => (i === 0 || pool.length === 0 ? null : pool[(i - 1) % pool.length]));
 }
 
 /** A facts card is worth showing only when it has at least two facts. */
