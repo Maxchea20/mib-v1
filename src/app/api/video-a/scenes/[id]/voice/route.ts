@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/apiAuth";
 import { runwayCall, VOICE_NAME } from "@/lib/videoA/provider";
 import { admin, isId, VIDEO_BUCKET } from "@/lib/videoA/server";
+import { cleanVoice, styledLine } from "@/lib/videoA/voiceStyle";
 
 /*
 | MAKE MY VOICE FOR ONE SCENE. Turns the scene's spoken line into speech in the owner's cloned voice
@@ -25,7 +26,8 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
   const db = admin();
   const { data: scene } = await db.from("video_a_scenes").select("id,job_id,n,spec").eq("id", id).maybeSingle();
   if (!scene) return bad("Scene not found.", 404);
-  const spec = scene.spec as { line?: string; avatar?: string; voiceover?: boolean };
+  const spec = scene.spec as { line?: string; avatar?: string; voiceover?: boolean; voice?: unknown };
+  const settings = cleanVoice(spec.voice);
   const line = String(spec.line ?? "").replace(/\s+/g, " ").trim();
   if (!spec.voiceover || !line || spec.avatar === "none") return bad("This scene has no line to speak in your voice.");
 
@@ -33,7 +35,7 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
     const voices = await runwayCall<{ data?: { id: string; name?: string }[] }>("GET", "/voices");
     const voice = (voices.data ?? []).find((v) => v.name === VOICE_NAME);
     if (!voice) return bad("Your voice is not set up yet. Upload your recording under Your voice first.");
-    const task = await runwayCall<{ id: string }>("POST", "/text_to_speech", { model: "eleven_multilingual_v2", promptText: line.slice(0, 1000), voice: { type: "custom", id: voice.id } });
+    const task = await runwayCall<{ id: string }>("POST", "/text_to_speech", { model: settings.model, promptText: styledLine(line, settings), voice: { type: "custom", id: voice.id } });
     let url: string | null = null;
     for (let i = 0; i < 40 && !url; i++) {
       await sleep(3000);

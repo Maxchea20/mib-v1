@@ -1,3 +1,4 @@
+import { isMode, isMove, type CameraMove, type SceneMode } from "./videoA/cameraMove";
 import { CONTACT, priceHeadline } from "./hookPoster";
 
 /*
@@ -35,6 +36,10 @@ export type Scene = {
   purpose?: string;
   /** Camera angle and movement, in plain words (Video A storyboard). */
   camera?: string;
+  /** Camera move picked in Studio (see videoA/cameraMove). */
+  move?: CameraMove;
+  /** "simple" = exact move on the picture, free; "ai" = Runway animates it. */
+  mode?: SceneMode;
 };
 
 export type Sheet = { title: string; scenes: Scene[] };
@@ -174,6 +179,8 @@ export function parseSheet(raw: string): Sheet | null {
       onScreen: clean(s.onScreen, 60),
       purpose: clean(s.purpose, 120),
       camera: clean(s.camera, 120),
+      ...(isMove(s.move) ? { move: s.move } : {}),
+      ...(isMode(s.mode) ? { mode: s.mode } : {}),
     };
   });
   return { title: clean(d.title, 80), scenes };

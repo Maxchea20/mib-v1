@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/apiAuth";
 import { AVATAR_NAME, runwayCall, VOICE_NAME } from "@/lib/videoA/provider";
 import { admin, PRESENTER_BUCKET } from "@/lib/videoA/server";
+import { cleanVoice, styledLine } from "@/lib/videoA/voiceStyle";
 
 /*
 | TRY MY VOICE. Makes one short talking video from your first presenter photo, speaking a line in YOUR cloned voice
@@ -43,6 +44,17 @@ export async function POST(request: Request) {
         voice: { type: "custom", id: voice.id },
       });
       return NextResponse.json({ ok: true, avatar: { id: created.id, status: created.status ?? "PROCESSING" } });
+    }
+    if (body?.action === "sample") {
+      // VOICE LAB: one line in the owner's cloned voice with the chosen model and style. The browser plays the result.
+      const text = String(body?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+      if (!text) return bad("Type a line to hear.");
+      const settings = cleanVoice(body?.settings);
+      const voices = await runwayCall<{ data?: { id: string; name?: string }[] }>("GET", "/voices");
+      const voice = (voices.data ?? []).find((v) => v.name === VOICE_NAME);
+      if (!voice) return bad("Create your voice first.");
+      const task = await runwayCall<{ id: string }>("POST", "/text_to_speech", { model: settings.model, promptText: styledLine(text, settings), voice: { type: "custom", id: voice.id } });
+      return NextResponse.json({ ok: true, taskId: task.id });
     }
     if (body?.action === "video") {
       const text = String(body?.text ?? "").replace(/\s+/g, " ").trim().slice(0, 300);

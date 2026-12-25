@@ -3,6 +3,7 @@ import { requireUser } from "@/lib/apiAuth";
 import { parseSheet, type Scene } from "@/lib/director";
 import { canMakeScene } from "@/lib/sceneVideo";
 import { admin } from "@/lib/videoA/server";
+import { cleanVoice } from "@/lib/videoA/voiceStyle";
 
 /*
 | VIDEO A PRODUCTION JOBS.
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
   if (error || !job) return bad(`Could not create the job: ${error?.message ?? "unknown"}`, 500);
   const rows = scenes.map((s) => {
     const photo = photos[(s.photo ?? 1) - 1];
-    return { job_id: job.id, n: s.n, spec: { ...s, photoId: photo.id, photoLabel: photo.label, ...(body?.voiceover === true ? { voiceover: true } : {}) } };
+    return { job_id: job.id, n: s.n, spec: { ...s, photoId: photo.id, photoLabel: photo.label, ...(body?.voiceover === true ? { voiceover: true, voice: cleanVoice(body?.voiceSettings) } : {}) } };
   });
   const ins = await db.from("video_a_scenes").insert(rows);
   if (ins.error) {

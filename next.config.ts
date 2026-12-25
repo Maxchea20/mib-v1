@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
     // Video A. Dynamic route names such as [id] are read as patterns, so match with * instead.
     "/api/video-a/jobs/*/merge": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/video-a/**": [
+      "./node_modules/ffmpeg-static/ffmpeg",
       "./node_modules/@img/sharp-linux-x64/**/*",
       "./node_modules/@img/sharp-libvips-linux-x64/**/*",
     ],

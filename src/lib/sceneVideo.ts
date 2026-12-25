@@ -1,4 +1,5 @@
 import type { Scene } from "./director";
+import { moveText } from "./videoA/cameraMove";
 
 /*
 |--------------------------------------------------------------------------
@@ -20,12 +21,17 @@ export const RATIO = "720:1280" as const;
 /** A scene as saved on the job. voiceover = the owner's cloned voice is laid over the video, so the presenter must NOT speak on camera. */
 export type SceneSpec = Scene & { voiceover?: boolean };
 
-export type RunwayPlan = { model: "veo3.1_fast" | "gen4_turbo"; duration: number; audio: boolean; credits: number };
+export type RunwayPlan = { model: "veo3.1_fast" | "gen4_turbo" | "simple"; duration: number; audio: boolean; credits: number };
 
 /** Credits per second: an ESTIMATE from my own earlier tests (check Runway's price page and change it here). */
 const CREDITS_PER_SECOND = { "veo3.1_fast": 15, gen4_turbo: 5 } as const;
 
 export function planScene(s: SceneSpec): RunwayPlan {
+  // Simple move: made here with FFmpeg from the picture, silent, free, any whole number of seconds from 2 to 10.
+  if (s.mode === "simple") {
+    const duration = Math.max(2, Math.min(10, Math.round(s.seconds) || 4));
+    return { model: "simple", duration, audio: false, credits: 0 };
+  }
   if (s.line && s.avatar !== "none") {
     const duration = s.seconds <= 4 ? 4 : s.seconds <= 6 ? 6 : 8;
     return { model: "veo3.1_fast", duration, audio: !s.voiceover, credits: duration * CREDITS_PER_SECOND["veo3.1_fast"] };
@@ -39,7 +45,8 @@ export function scenePrompt(s: SceneSpec, photoLabel: string): string {
   const lines: string[] = [];
   lines.push(`Vertical 9:16 video, ${planScene(s).duration} seconds. The attached image${photoLabel ? ` (${photoLabel})` : ""} is the real property and the first frame.`);
   lines.push(`Keep the property exactly as photographed. Do not add, remove, move or change any building, gate, car, tree, sign, person or text. Same colours and shapes. No cuts.`);
-  if (s.avatar === "none") lines.push(`Camera: ${s.camera || "slow, gentle push-in"}. Smooth and steady.`);
+  if (s.avatar === "none") lines.push(`Camera: ${s.move ? moveText(s.move) : `${s.camera || "slow, gentle push-in"}. Smooth and steady.`}`);
+  else if (s.move && s.move !== "still") lines.push(`Camera: ${moveText(s.move)} Keep it very gentle so his face and body do not distort.`);
   else lines.push(s.voiceover ? `Camera stays still.` : `Camera stays still while he speaks.`);
   if (s.avatar !== "none") {
     const side = s.avatar === "center" ? "in the centre of the frame" : `on the ${s.avatar} of the frame`;

@@ -55,3 +55,18 @@ test("narration replaces the clip sound, is sped up only when too long, and keep
   assert.ok(Math.abs(duration(out) - 6) < 0.4, `duration ${duration(out)}`);
   assert.ok(spawnSync(ffmpegPath, ["-i", out], { encoding: "utf8" }).stderr.includes("Audio:"));
 });
+
+test("the narration is brought up to a clear level", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "mergeL-"));
+  const clip = join(dir, "clip.mp4");
+  const quiet = join(dir, "quiet.mp3");
+  await runFfmpeg(["-f", "lavfi", "-i", "testsrc=size=720x1280:rate=30", "-t", "6", "-pix_fmt", "yuv420p", "-c:v", "libx264", clip]);
+  await runFfmpeg(["-f", "lavfi", "-i", "sine=frequency=300:sample_rate=44100", "-af", "volume=-18dB", "-t", "4", "-c:a", "libmp3lame", quiet]);
+  const peak = (f) => Number(/max_volume: (-?[\d.]+) dB/.exec(spawnSync(ffmpegPath, ["-i", f, "-af", "volumedetect", "-vn", "-f", "null", "-"], { encoding: "utf8" }).stderr)?.[1]);
+  const before = peak(quiet);
+  const out = join(dir, "final.mp4");
+  await mergeClips([{ path: clip, seconds: 6, hasAudio: false, voicePath: quiet, voiceSeconds: 4, voiceTempo: 1.1 }], out);
+  const after = peak(out);
+  assert.ok(after > before + 6, `before ${before} after ${after}`);
+  assert.ok(after <= -0.5, `no clipping ${after}`);
+});

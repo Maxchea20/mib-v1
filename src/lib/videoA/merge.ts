@@ -14,11 +14,13 @@ import ffmpegPath from "ffmpeg-static";
 */
 
 /** voicePath/voiceSeconds: a narration file (your cloned voice) that replaces this clip's own sound. */
-export type MergeClip = { path: string; seconds: number; hasAudio: boolean; voicePath?: string; voiceSeconds?: number };
+export type MergeClip = { path: string; seconds: number; hasAudio: boolean; voicePath?: string; voiceSeconds?: number; voiceTempo?: number };
 
 /** How much faster a narration may be played to fit its scene (1.3 = 30% faster still sounds natural). */
 export const MAX_SPEEDUP = 1.3;
 const VOICE_DELAY_MS = 250;
+/** Voice clean-up and loudness for social video: remove rumble, even out loud and soft words, bring it to about -16 LUFS, never clip. */
+export const VOICE_LEVEL = "highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=5:release=80,loudnorm=I=-16:TP=-1.5:LRA=9";
 
 /** Playback speed that fits a narration of `voiceSeconds` into `sceneSeconds` (never slower than normal). */
 export function fitSpeed(voiceSeconds: number, sceneSeconds: number): number {
@@ -42,10 +44,12 @@ export function mergeArgs(clips: MergeClip[], outPath: string): string[] {
     const d = c.seconds.toFixed(2);
     parts.push(`[${i}:v]trim=duration=${d},setpts=PTS-STARTPTS,scale=${OUT_W}:${OUT_H}:force_original_aspect_ratio=increase,crop=${OUT_W}:${OUT_H},fps=30,setsar=1,format=yuv420p[v${i}]`);
     const vi = voiceInput.get(i);
-    const speed = c.voiceSeconds ? fitSpeed(c.voiceSeconds, c.seconds) : 1;
+    // voiceTempo = the owner's chosen speaking speed; the fit speed-up is worked out on the already-sped-up length
+    const base = c.voiceTempo && c.voiceTempo > 0 ? c.voiceTempo : 1;
+    const speed = c.voiceSeconds ? base * fitSpeed(c.voiceSeconds / base, c.seconds) : 1;
     parts.push(
       vi !== undefined
-        ? `[${vi}:a]${speed > 1.001 ? `atempo=${speed.toFixed(3)},` : ""}aresample=44100,aformat=channel_layouts=stereo,adelay=${VOICE_DELAY_MS}|${VOICE_DELAY_MS},apad=whole_dur=${d},atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`
+        ? `[${vi}:a]${Math.abs(speed - 1) > 0.001 ? `atempo=${speed.toFixed(3)},` : ""}${VOICE_LEVEL},aresample=44100,aformat=channel_layouts=stereo,adelay=${VOICE_DELAY_MS}|${VOICE_DELAY_MS},apad=whole_dur=${d},atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`
         : c.hasAudio
         ? `[${i}:a]atrim=duration=${d},asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${d},atrim=duration=${d}[a${i}]`
         : `anullsrc=r=44100:cl=stereo,atrim=duration=${d},asetpts=PTS-STARTPTS[a${i}]`,

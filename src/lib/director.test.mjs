@@ -86,3 +86,12 @@ test("Video A has no hook scene and every scene is a real clip", () => {
   assert.deepEqual(validateSheet(sheet, { ...opts(), seconds: 6 + 6 + 6 + 6, noHook: true }).filter((e) => e.includes("hook")), []);
   assert.ok(validateSheet(good, { ...opts(), noHook: true }).some((e) => e.includes("no hook-poster scene")));
 });
+
+test("the camera move and the way a scene is made survive parsing; bad values are dropped", () => {
+  const raw = JSON.stringify({ title: "T", scenes: [{ n: 1, seconds: 4, kind: "photo", photo: 1, avatar: "none", line: "", onScreen: "", move: "tilt-down", mode: "simple" }, { n: 2, seconds: 4, kind: "photo", photo: 2, avatar: "none", line: "", onScreen: "", move: "fly", mode: "magic" }] });
+  const s = parseSheet(raw);
+  assert.equal(s.scenes[0].move, "tilt-down");
+  assert.equal(s.scenes[0].mode, "simple");
+  assert.equal(s.scenes[1].move, undefined);
+  assert.equal(s.scenes[1].mode, undefined);
+});

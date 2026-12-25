@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LANGS, spokenUnits, maxUnits, type Lang, type Scene } from "@/lib/director";
 import { planScene } from "@/lib/sceneVideo";
+import { defaultMove, MOVE_IDS, MOVES, previewTransforms, type CameraMove } from "@/lib/videoA/cameraMove";
+import { cleanVoice, DEFAULT_VOICE, VOICE_MODELS, VOICE_STYLES, type VoiceSettings } from "@/lib/videoA/voiceStyle";
 
 /*
 | VIDEO A (Property Reel & Walkthrough): pick a listing, check your presenter photos, choose and order the photos,
@@ -135,6 +137,34 @@ function Presenter() {
 
 /* ----------------------------------------------------------- your voice */
 
+/** Live preview of a camera move on the real photo. Free: it only moves the picture in the browser. */
+function MovePreview({ src, move, seconds }: { src: string; move: CameraMove; seconds: number }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [run, setRun] = useState(0);
+  const W = 108, H = 192;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof el.animate !== "function") return;
+    const { from, to } = previewTransforms(move, W, H);
+    const a = el.animate([{ transform: from }, { transform: to }], { duration: Math.max(2, seconds) * 1000, easing: "ease-in-out", fill: "forwards" });
+    return () => a.cancel();
+  }, [move, seconds, run]);
+  return (
+    <div className="flex-none">
+      <div className="overflow-hidden rounded-lg bg-black" style={{ width: W, height: H }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img ref={ref} src={src} alt="" style={{ width: W, height: H, objectFit: "cover", transformOrigin: "0 0" }} />
+      </div>
+      <button type="button" className="mt-1 w-full text-xs font-semibold text-stone-600 underline" onClick={() => setRun((n) => n + 1)}>Replay</button>
+    </div>
+  );
+}
+
+const VOICE_KEY = "mib-voice-settings";
+function loadVoiceSettings(): VoiceSettings {
+  try { return cleanVoice(JSON.parse(window.localStorage.getItem(VOICE_KEY) ?? "null")); } catch { return DEFAULT_VOICE; }
+}
+
 function PresenterVoice() {
   const [voice, setVoice] = useState<{ id: string; status: string } | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -229,6 +259,7 @@ function PresenterVoice() {
                 <button type="button" className={btn} disabled={busy || test.state === "working"} onClick={() => void remove()}>Delete my voice</button>
               </div>
               <p className="text-xs text-stone-500">The test uses your first presenter photo and costs a few Runway credits. Judge two things: does it sound like you, and does the mouth match?</p>
+              <VoiceLab />
             </>
           )}
           {!ready && <button type="button" className={btn} disabled={busy} onClick={() => void remove()}>Delete and start again</button>}
@@ -238,6 +269,66 @@ function PresenterVoice() {
         </div>
       )}
       {error && <p className="mt-2 text-sm text-red-700">{error}</p>}
+    </div>
+  );
+}
+
+/* ----------------------------------------------------------- voice lab */
+
+function VoiceLab() {
+  const [v, setV] = useState<VoiceSettings>(DEFAULT_VOICE);
+  const [line, setLine] = useState("Look at this! A big, bright factory in Ipoh, ready for your business. Message me today for a viewing.");
+  const [state, setState] = useState<{ s: "idle" | "working" | "done" | "failed"; note?: string; url?: string }>({ s: "idle" });
+  const [saved, setSaved] = useState(false);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { setV(loadVoiceSettings()); }, []);
+  const change = (p: Partial<VoiceSettings>) => { setV((x) => ({ ...x, ...p })); setSaved(false); };
+
+  function save() { window.localStorage.setItem(VOICE_KEY, JSON.stringify(v)); setSaved(true); }
+  async function play() {
+    setState({ s: "working", note: "Making the sample…" });
+    try {
+      const d = await api<{ taskId: string }>("/api/video-a/voice/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "sample", text: line, settings: v }) });
+      if (d.error) throw new Error(d.error);
+      for (let i = 0; i < 40; i++) {
+        await sleep(3000);
+        const t = await api<{ status: string; url?: string }>(`/api/video-a/voice/test?task=${d.taskId}`);
+        if (t.error) throw new Error(t.error);
+        if (t.status === "failed") throw new Error("Runway could not make the sample.");
+        if (t.status === "done" && t.url) { setState({ s: "done", url: t.url }); return; }
+      }
+      throw new Error("It is taking too long. Try again.");
+    } catch (e) {
+      setState({ s: "failed", note: e instanceof Error ? e.message : "The sample failed." });
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-stone-200 p-3">
+      <p className="mb-2 text-xs font-bold uppercase tracking-wider text-stone-500">Voice lab</p>
+      <p className="mb-2 text-xs text-stone-500">Try a model and a style, listen, then save what you like. New productions use your saved choice. Each sample costs a few Runway credits.</p>
+      <label className="mb-2 block text-xs text-stone-600">Voice model
+        <select className={`${field} mt-1`} value={v.model} onChange={(e) => change({ model: e.target.value as VoiceSettings["model"] })}>
+          {VOICE_MODELS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+        </select>
+      </label>
+      <p className="text-xs text-stone-600">Style</p>
+      <div className="mb-2 mt-1 flex flex-wrap gap-2">
+        {VOICE_STYLES.map((s) => <button key={s.id} type="button" className={chip(v.style === s.id)} onClick={() => change({ style: s.id })}>{s.label}</button>)}
+      </div>
+      <label className="mb-2 block text-xs text-stone-600">Speed: {v.speed.toFixed(2)}×
+        <input type="range" min={0.9} max={1.25} step={0.05} value={v.speed} onChange={(e) => change({ speed: Number(e.target.value) })} className="mt-1 w-full" />
+      </label>
+      <textarea className={`${field} py-2`} rows={2} maxLength={300} value={line} onChange={(e) => setLine(e.target.value)} />
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className={primary} disabled={state.s === "working" || !line.trim()} onClick={() => void play()}>{state.s === "working" ? "Working…" : "Play sample"}</button>
+        <button type="button" className={btn} onClick={save}>{saved ? "Saved ✓" : "Use these settings"}</button>
+      </div>
+      {v.style !== "calm" && !VOICE_MODELS.find((m) => m.id === v.model)?.tags && <p className="mt-2 text-xs text-amber-800">Styles only change the voice on the Expressive models. Pick Expressive v3 or v4 to hear the difference.</p>}
+      {state.s === "failed" && <p className="mt-2 text-sm text-red-700">{state.note}</p>}
+      {state.s === "working" && <p className="mt-2 text-sm text-stone-700">{state.note} Keep this page open.</p>}
+      {state.s === "done" && state.url && <audio src={state.url} controls autoPlay className="mt-2 w-full" />}
+      <p className="mt-2 text-xs text-stone-500">If you hear the style word read aloud, for example &quot;excited&quot;, that model does not support styles for your voice. Choose Standard instead.</p>
     </div>
   );
 }
@@ -277,7 +368,7 @@ function Production({ listing }: { listing: StudioListing }) {
     setBusy("story"); setError(""); setSheet(null);
     const d = await api<{ sheet: { title: string; scenes: Scene[] }; photos: Picked[]; problems: string[] }>("/api/video-a/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, photos: picked, lang, seconds }) });
     if (d.error) setError(d.error);
-    else { setSheet(d.sheet); setUsedPhotos(d.photos); setProblems(d.problems ?? []); }
+    else { setSheet({ ...d.sheet, scenes: d.sheet.scenes.map((x: Scene, i: number) => ({ ...x, move: x.move ?? defaultMove(i, x.kind !== "photo"), mode: x.mode ?? (x.kind !== "photo" ? "ai" : "simple") })) }); setUsedPhotos(d.photos); setProblems(d.problems ?? []); }
     setBusy("");
   }
   function editScene(i: number, patch: Partial<Scene>) {
@@ -286,7 +377,7 @@ function Production({ listing }: { listing: StudioListing }) {
   async function createProduction() {
     if (!sheet) return;
     setBusy("create"); setError("");
-    const d = await api("/api/video-a/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, sheet, photos: usedPhotos, voiceover: myVoice }) });
+    const d = await api("/api/video-a/jobs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, sheet, photos: usedPhotos, voiceover: myVoice, voiceSettings: loadVoiceSettings() }) });
     if (d.error) setError(d.error);
     else { setSheet(null); await loadJobs(); }
     setBusy("");
@@ -407,7 +498,21 @@ function Production({ listing }: { listing: StudioListing }) {
                     <div className="min-w-0 flex-1 text-sm">
                       <p className="font-bold text-stone-900">{i + 1}. {s.kind === "photo" ? "Property" : s.kind === "end" ? "Closing" : "You present"} <span className="font-normal text-stone-500">· {planScene(s).duration}s · photo {s.photo}</span></p>
                       {s.purpose && <p className="text-xs text-stone-500">{s.purpose}</p>}
-                      {s.camera && <p className="text-xs text-stone-500">Camera: {s.camera}</p>}
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-start gap-3">
+                    <MovePreview src={photoOf(usedPhotos[(s.photo ?? 1) - 1]?.id ?? 0)?.image_url ?? ""} move={s.move ?? "still"} seconds={planScene(s).duration} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Camera</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {MOVE_IDS.map((m) => <button key={m} type="button" className={chip((s.move ?? "still") === m)} onClick={() => editScene(i, { move: m })}>{MOVES[m].label}</button>)}
+                      </div>
+                      <p className="mt-2 text-xs font-bold uppercase tracking-wider text-stone-500">Made by</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        <button type="button" className={chip((s.mode ?? "simple") === "simple")} onClick={() => editScene(i, { mode: "simple" })}>Simple move (free)</button>
+                        <button type="button" className={chip(s.mode === "ai")} onClick={() => editScene(i, { mode: "ai" })}>AI live (credits)</button>
+                      </div>
+                      <p className="mt-1 text-xs text-stone-500">{s.mode === "ai" ? `Runway animates the picture${talking ? " with you in it" : ""}. It follows the camera move as a request, not exactly. About ${planScene(s).credits} credits.` : `The picture itself moves exactly as in the preview. Free.${talking ? (myVoice ? " Your voice plays over it." : " Needs My voice (below), because it has no sound of its own.") : ""}`}</p>
                     </div>
                   </div>
                   {talking && (
