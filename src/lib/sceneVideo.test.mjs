@@ -60,3 +60,13 @@ test("voiceover mode: the presenter does not speak and the clip has no sound", a
   assert.ok(scenePrompt(scene, "Front").includes("Welcome to this property"));
   assert.ok(p.length <= 1000);
 });
+
+test("simple move: free, silent, any length from 2 to 10 s, and the move reaches the AI prompt", async () => {
+  const { planScene, scenePrompt } = await import("./sceneVideo.ts");
+  const prop = { n: 2, seconds: 4, kind: "photo", photo: 2, avatar: "none", cue: "", line: "", onScreen: "", move: "pan-right" };
+  const simple = planScene({ ...prop, mode: "simple" });
+  assert.deepEqual([simple.model, simple.duration, simple.audio, simple.credits], ["simple", 4, false, 0]);
+  assert.equal(planScene({ ...prop, mode: "simple", seconds: 30 }).duration, 10);
+  assert.equal(planScene({ ...prop, mode: "ai" }).model, "gen4_turbo");
+  assert.ok(scenePrompt({ ...prop, mode: "ai" }, "Hall").includes("left to right"));
+});

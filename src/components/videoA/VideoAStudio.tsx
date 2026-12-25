@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LANGS, spokenUnits, maxUnits, type Lang, type Scene } from "@/lib/director";
 import { planScene } from "@/lib/sceneVideo";
+import { defaultMove, MOVE_IDS, MOVES, previewTransforms, type CameraMove } from "@/lib/videoA/cameraMove";
 import { cleanVoice, DEFAULT_VOICE, VOICE_MODELS, VOICE_STYLES, type VoiceSettings } from "@/lib/videoA/voiceStyle";
 
 /*
@@ -135,6 +136,29 @@ function Presenter() {
 }
 
 /* ----------------------------------------------------------- your voice */
+
+/** Live preview of a camera move on the real photo. Free: it only moves the picture in the browser. */
+function MovePreview({ src, move, seconds }: { src: string; move: CameraMove; seconds: number }) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [run, setRun] = useState(0);
+  const W = 108, H = 192;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof el.animate !== "function") return;
+    const { from, to } = previewTransforms(move, W, H);
+    const a = el.animate([{ transform: from }, { transform: to }], { duration: Math.max(2, seconds) * 1000, easing: "ease-in-out", fill: "forwards" });
+    return () => a.cancel();
+  }, [move, seconds, run]);
+  return (
+    <div className="flex-none">
+      <div className="overflow-hidden rounded-lg bg-black" style={{ width: W, height: H }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img ref={ref} src={src} alt="" style={{ width: W, height: H, objectFit: "cover", transformOrigin: "0 0" }} />
+      </div>
+      <button type="button" className="mt-1 w-full text-xs font-semibold text-stone-600 underline" onClick={() => setRun((n) => n + 1)}>Replay</button>
+    </div>
+  );
+}
 
 const VOICE_KEY = "mib-voice-settings";
 function loadVoiceSettings(): VoiceSettings {
@@ -344,7 +368,7 @@ function Production({ listing }: { listing: StudioListing }) {
     setBusy("story"); setError(""); setSheet(null);
     const d = await api<{ sheet: { title: string; scenes: Scene[] }; photos: Picked[]; problems: string[] }>("/api/video-a/storyboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ propertyId: listing.id, photos: picked, lang, seconds }) });
     if (d.error) setError(d.error);
-    else { setSheet(d.sheet); setUsedPhotos(d.photos); setProblems(d.problems ?? []); }
+    else { setSheet({ ...d.sheet, scenes: d.sheet.scenes.map((x: Scene, i: number) => ({ ...x, move: x.move ?? defaultMove(i, x.kind !== "photo"), mode: x.mode ?? (x.kind !== "photo" ? "ai" : "simple") })) }); setUsedPhotos(d.photos); setProblems(d.problems ?? []); }
     setBusy("");
   }
   function editScene(i: number, patch: Partial<Scene>) {
@@ -474,7 +498,21 @@ function Production({ listing }: { listing: StudioListing }) {
                     <div className="min-w-0 flex-1 text-sm">
                       <p className="font-bold text-stone-900">{i + 1}. {s.kind === "photo" ? "Property" : s.kind === "end" ? "Closing" : "You present"} <span className="font-normal text-stone-500">· {planScene(s).duration}s · photo {s.photo}</span></p>
                       {s.purpose && <p className="text-xs text-stone-500">{s.purpose}</p>}
-                      {s.camera && <p className="text-xs text-stone-500">Camera: {s.camera}</p>}
+                    </div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-start gap-3">
+                    <MovePreview src={photoOf(usedPhotos[(s.photo ?? 1) - 1]?.id ?? 0)?.image_url ?? ""} move={s.move ?? "still"} seconds={planScene(s).duration} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold uppercase tracking-wider text-stone-500">Camera</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        {MOVE_IDS.map((m) => <button key={m} type="button" className={chip((s.move ?? "still") === m)} onClick={() => editScene(i, { move: m })}>{MOVES[m].label}</button>)}
+                      </div>
+                      <p className="mt-2 text-xs font-bold uppercase tracking-wider text-stone-500">Made by</p>
+                      <div className="mt-1 flex flex-wrap gap-1.5">
+                        <button type="button" className={chip((s.mode ?? "simple") === "simple")} onClick={() => editScene(i, { mode: "simple" })}>Simple move (free)</button>
+                        <button type="button" className={chip(s.mode === "ai")} onClick={() => editScene(i, { mode: "ai" })}>AI live (credits)</button>
+                      </div>
+                      <p className="mt-1 text-xs text-stone-500">{s.mode === "ai" ? `Runway animates the picture${talking ? " with you in it" : ""}. It follows the camera move as a request, not exactly. About ${planScene(s).credits} credits.` : `The picture itself moves exactly as in the preview. Free.${talking ? (myVoice ? " Your voice plays over it." : " Needs My voice (below), because it has no sound of its own.") : ""}`}</p>
                     </div>
                   </div>
                   {talking && (

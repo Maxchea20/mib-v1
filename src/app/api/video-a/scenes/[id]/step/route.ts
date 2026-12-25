@@ -5,9 +5,11 @@ import { requireUser } from "@/lib/apiAuth";
 import { PRESENTER_JPG_BASE64 } from "@/lib/presenter.generated";
 import { POSTER_SIZE } from "@/lib/hookPoster";
 import { parsePhotoUrl } from "@/lib/photoSize";
-import { framePrompt, needsOnSiteFrame, planScene, scenePrompt } from "@/lib/sceneVideo";
+import { framePrompt, needsOnSiteFrame, planScene, scenePrompt, type SceneSpec } from "@/lib/sceneVideo";
 import type { Scene } from "@/lib/director";
 import { provider } from "@/lib/videoA/provider";
+import { renderMoveClip } from "@/lib/videoA/render";
+import { defaultMove, isMove } from "@/lib/videoA/cameraMove";
 import { admin, FRAME_BUCKET, isId, PRESENTER_BUCKET, VIDEO_BUCKET } from "@/lib/videoA/server";
 
 /*
@@ -45,7 +47,7 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const { data } = await db.from("video_a_scenes").select("*").eq("id", id).maybeSingle();
   let scene = data as SceneRow | null;
   if (!scene) return NextResponse.json({ error: "Scene not found." }, { status: 404 });
-  const spec = scene.spec;
+  const spec = scene.spec as SceneSpec & { photoId: number; photoLabel: string };
   const { data: job } = await db.from("video_a_jobs").select("id,property_id,status").eq("id", scene.job_id).single();
   if (!job) return NextResponse.json({ error: "Job not found." }, { status: 404 });
 
@@ -118,7 +120,20 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const source = needsOnSiteFrame(spec) ? Buffer.from(await (await fetch(scene.frame_url!)).arrayBuffer()) : await loadPhoto(db, job.property_id, spec.photoId);
     if (!source) return await fail("Could not load the picture for this scene.");
     const frame = await sharp(source).rotate().resize(720, 1280, { fit: "cover", position: "centre" }).jpeg({ quality: 90 }).toBuffer();
-    const { taskId } = await provider.start({ frameDataUrl: `data:image/jpeg;base64,${frame.toString("base64")}`, prompt: scenePrompt(spec, spec.photoLabel), plan: planScene(spec) });
+    const plan = planScene(spec);
+    if (plan.model === "simple") {
+      // SIMPLE MOVE: made right here, free, no provider and nothing to wait for.
+      const move = isMove(spec.move) ? spec.move : defaultMove(scene.n - 1, spec.avatar !== "none");
+      const clipBuf = await renderMoveClip(await sharp(source).rotate().resize(1080, 1920, { fit: "cover", position: "centre" }).jpeg({ quality: 92 }).toBuffer(), move, plan.duration);
+      const path = `video-a/${job.id}/scene-${scene.n}.mp4`;
+      const up = await db.storage.from(VIDEO_BUCKET).upload(path, clipBuf, { contentType: "video/mp4", upsert: true });
+      if (up.error) return await fail(`Could not save the clip: ${up.error.message}`);
+      const done = await save({ status: "completed", stage: "saved", provider: "simple", clip_path: path, error_message: null });
+      const { data: all } = await db.from("video_a_scenes").select("status").eq("job_id", job.id);
+      if ((all ?? []).every((x) => x.status === "completed")) await db.from("video_a_jobs").update({ status: "ready_to_merge" }).eq("id", job.id).in("status", ["draft", "generating", "failed"]);
+      return reply(done, { saved: true });
+    }
+    const { taskId } = await provider.start({ frameDataUrl: `data:image/jpeg;base64,${frame.toString("base64")}`, prompt: scenePrompt(spec, spec.photoLabel), plan });
     return reply(await save({ status: "processing", stage: "video", provider: provider.name, provider_task_id: taskId }), { working: true });
   } catch (error) {
     console.error("VIDEO A SCENE STEP ERROR:", error);
