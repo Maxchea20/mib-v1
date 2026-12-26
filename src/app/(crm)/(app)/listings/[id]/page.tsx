@@ -16,6 +16,7 @@ import WalkthroughTab from "@/components/ai/WalkthroughTab";
 import PublicToggle from "@/components/listings/PublicToggle";
 import ShareKit from "@/components/listings/ShareKit";
 import SendPhotos from "@/components/listings/SendPhotos";
+import PastSales from "@/components/listings/PastSales";
 import { MONTHS_FULL, colorOf, levelOf, myMonth, seasonFit } from "@/lib/yearPlan";
 
 /** Kept outside the page so the page itself stays pure. */
@@ -198,6 +199,8 @@ export default async function ListingProfilePage({ params }: Props) {
                 <Field label="Address" value={listing.address} />
               </div>
             </div>
+
+            <PastSales listing={listing} />
 
             {Array.isArray(listing.highlights) && listing.highlights.length > 0 && (
               <div className="bg-white border rounded-xl shadow-sm p-4 sm:p-6">

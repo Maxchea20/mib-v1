@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanText, parseFilters, toQuery, maskIc, money, plain, PAGE_SIZE } from "./search.ts";
+import { cleanText, cleanTownship, parseFilters, toQuery, maskIc, money, plain, PAGE_SIZE } from "./search.ts";
 
 test("cleanText removes characters that mean something inside a filter", () => {
   assert.equal(cleanText("taman,(ipoh)%*\\ jaya"), "taman ipoh jaya");
@@ -50,4 +50,13 @@ test("money and plain read the source placeholders", () => {
   assert.equal(money(""), "-");
   assert.equal(plain("(0)"), "-");
   assert.equal(plain(" KEKAL "), "KEKAL");
+});
+
+test("township keeps brackets and commas but drops wildcards", () => {
+  assert.equal(cleanTownship("Bandar Cyber Ipoh (Bandar Siber)"), "Bandar Cyber Ipoh (Bandar Siber)");
+  assert.equal(cleanTownship("Chandan Raya, Menglembu"), "Chandan Raya, Menglembu");
+  assert.equal(cleanTownship("50%_off\\"), "50 off");
+  const f = parseFilters({ township: "Bercham", category: "KEDIAMAN" });
+  assert.equal(f.township, "Bercham");
+  assert.match(toQuery(f, 1), /township=Bercham/);
 });

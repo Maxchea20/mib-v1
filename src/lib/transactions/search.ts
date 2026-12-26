@@ -48,6 +48,7 @@ export type Filters = {
   q: string;
   name: string;
   district: string;
+  township: string;
   category: string;
   minPrice: number | null;
   maxPrice: number | null;
@@ -79,6 +80,11 @@ function year(v: string): number | null {
   return Number.isInteger(n) && n >= 1900 && n <= 2100 ? n : null;
 }
 
+/** Place names keep brackets and commas, but lose the characters that act as wildcards. */
+export function cleanTownship(v: string): string {
+  return v.replace(/[%_\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
 export function parseFilters(raw: Raw): Filters {
   const sort = one(raw.sort) as SortKey;
   const district = one(raw.district);
@@ -87,6 +93,7 @@ export function parseFilters(raw: Raw): Filters {
   return {
     q: cleanText(one(raw.q)),
     name: cleanText(one(raw.name)),
+    township: cleanTownship(one(raw.township)),
     district: (DISTRICTS as readonly string[]).includes(district) ? district : "",
     category: (CATEGORIES as readonly string[]).includes(category) ? category : "",
     minPrice: num(one(raw.minPrice)),
@@ -104,6 +111,7 @@ export function toQuery(f: Filters, page: number): string {
   const p = new URLSearchParams();
   if (f.q) p.set("q", f.q);
   if (f.name) p.set("name", f.name);
+  if (f.township) p.set("township", f.township);
   if (f.district) p.set("district", f.district);
   if (f.category) p.set("category", f.category);
   if (f.minPrice !== null) p.set("minPrice", String(f.minPrice));
