@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { likeEscape } from "@/lib/transactions/history";
 import {
   CATEGORIES,
   DISTRICTS,
@@ -23,6 +24,7 @@ type Row = {
   txn_date: string | null;
   price_rm: string | null;
   district: string | null;
+  listing_township: string | null;
   mukim_town: string | null;
   scheme: string | null;
   address: string | null;
@@ -36,7 +38,7 @@ type Row = {
 };
 
 const COLUMNS =
-  "id, txn_date, price_rm, district, mukim_town, scheme, address, category, type, tenure, land_area_sf, bu_area_sf, vendor, purchaser";
+  "id, txn_date, price_rm, district, listing_township, mukim_town, scheme, address, category, type, tenure, land_area_sf, bu_area_sf, vendor, purchaser";
 
 const input = "min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-sm text-stone-900";
 
@@ -52,6 +54,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
   if (f.name) {
     query = query.or(`vendor.ilike.%${f.name}%,purchaser.ilike.%${f.name}%`);
   }
+  if (f.township) query = query.ilike("listing_township", likeEscape(f.township));
   if (f.district) query = query.eq("district", f.district);
   if (f.category) query = query.eq("category", f.category);
   if (f.minPrice !== null) query = query.gte("price_num", f.minPrice);
@@ -87,6 +90,10 @@ export default async function TransactionsPage({ searchParams }: Props) {
         <label className="text-xs font-semibold text-stone-600 sm:col-span-2">
           Vendor or purchaser name
           <input name="name" defaultValue={f.name} placeholder="Name or company" className={`${input} mt-1`} />
+        </label>
+        <label className="text-xs font-semibold text-stone-600 sm:col-span-2">
+          My township (from my listings)
+          <input name="township" defaultValue={f.township} placeholder="e.g. Bercham" className={`${input} mt-1`} />
         </label>
         <label className="text-xs font-semibold text-stone-600">
           District
@@ -163,6 +170,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
             </div>
             <p className="mt-1 text-sm font-semibold text-stone-800">{plain(r.scheme)}</p>
             <p className="text-sm text-stone-600">{plain(r.address)}</p>
+            {r.listing_township && <p className="mt-1 text-xs font-semibold text-[var(--copper)]">{r.listing_township}</p>}
             <p className="mt-1 text-xs text-stone-600">
               {[plain(r.mukim_town), plain(r.district), plain(r.category), plain(r.type), plain(r.tenure)].filter((x) => x !== "-").join(" · ")}
             </p>
@@ -203,6 +211,7 @@ export default async function TransactionsPage({ searchParams }: Props) {
                   <span className="font-semibold">{plain(r.scheme)}</span>
                   <br />
                   <span className="text-stone-600">{plain(r.address)}</span>
+                  {r.listing_township && (<><br /><span className="text-xs font-semibold text-[var(--copper)]">{r.listing_township}</span></>)}
                 </td>
                 <td className="px-3 py-2">{[plain(r.mukim_town), plain(r.district)].filter((x) => x !== "-").join(", ") || "-"}</td>
                 <td className="px-3 py-2">
