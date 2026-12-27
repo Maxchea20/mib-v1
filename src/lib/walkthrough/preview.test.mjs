@@ -6,7 +6,7 @@ import { MOVE_IDS } from "./models.ts";
 test("every move and strength has a path that never shows the photo's edges", () => {
   for (const m of MOVE_IDS) for (const s of ["subtle", "normal", "strong"]) {
     const p = previewPath(m, s);
-    for (const fr of [p.from, p.to]) assert.ok(fr.scale >= coverScale(fr.x, fr.y, fr.rotate) - 1e-9, `${m} ${s}`);
+    for (const fr of [p.from, ...(p.via ? [p.via] : []), p.to]) assert.ok(fr.scale >= coverScale(fr.x, fr.y, fr.rotate) - 1e-9, `${m} ${s}`);
   }
 });
 
@@ -40,4 +40,19 @@ test("css and timing", () => {
   assert.equal(previewSeconds(5, previewPath("pan-left", "normal")), 5);
   assert.equal(previewSeconds(5, previewPath("whip-pan", "normal")), 2.5);
   assert.equal(previewSeconds(2, previewPath("whip-pan", "normal")), 1.2);
+});
+
+test("round-trip moves end where they started and turn around in the middle", () => {
+  for (const m of ["zoom-in-out", "sweep-right", "sweep-left"]) for (const st of ["subtle", "normal", "strong"]) {
+    const p = previewPath(m, st);
+    assert.ok(p.via, m);
+    assert.deepEqual(p.from, p.to, m);
+    assert.notDeepEqual(p.from, p.via, m);
+  }
+  const r = previewPath("sweep-right", "normal"), l = previewPath("sweep-left", "normal");
+  assert.ok(r.via.x > r.from.x, "left to right: the picture slides left, then back");
+  assert.ok(l.via.x < l.from.x);
+  const z = previewPath("zoom-in-out", "normal");
+  assert.ok(z.via.scale > z.from.scale);
+  assert.equal(previewPath("pan-left", "normal").via, undefined);
 });

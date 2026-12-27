@@ -24,11 +24,10 @@ export default function MovePreview({ src, move, strength, seconds }: { src: str
     if (!el || typeof el.animate !== "function") return;
     anim.current?.cancel();
     const p = previewPath(move, strength);
-    const a = frameCss(p.from);
-    const b = frameCss(p.to);
-    const mid = move === "whip-pan" ? { ...frameCss({ ...p.from, x: 0, blur: 6 }), offset: 0.5 } : null;
-    const keys: Keyframe[] = [a, ...(mid ? [mid] : []), b];
-    const run = el.animate(keys, { duration: previewSeconds(seconds, p) * 1000, easing: p.easing, fill: "forwards" });
+    // Each leg eases on its own, so a round trip slows at the turning point instead of snapping back.
+    const frames = [p.from, ...(p.via ? [p.via] : []), p.to];
+    const keys: Keyframe[] = frames.map((fr, i) => ({ ...frameCss(fr), easing: i < frames.length - 1 ? p.easing : "linear" }));
+    const run = el.animate(keys, { duration: previewSeconds(seconds, p) * 1000, easing: "linear", fill: "forwards" });
     run.onfinish = () => setPlaying(false);
     anim.current = run;
     setPlaying(true);

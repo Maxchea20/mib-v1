@@ -46,7 +46,7 @@ test("the request for each model is silent, vertical and uses only allowed field
 test("validators and defaults", () => {
   assert.ok(isModel("veo3.1_fast") && !isModel("gen3") && !isModel(undefined));
   assert.ok(isMove("pan-left") && !isMove("fly"));
-  assert.equal(MOVE_IDS.length, 14);
+  assert.equal(MOVE_IDS.length, 17);
   assert.ok(isStrength("strong") && !isStrength("max"));
   assert.notEqual(defaultMove(0), defaultMove(1));
   assert.equal(defaultMove(6), defaultMove(0));
@@ -98,5 +98,13 @@ test("clips of different shapes are really joined into one 720x1280 video", asyn
     assert.ok(!info.includes("Audio:"), `${style} is silent`);
     const m = /Duration: 00:00:(\d+\.\d+)/.exec(info);
     assert.ok(Math.abs(Number(m[1]) - joinedSeconds(clips, style)) < 0.2, `${style} duration ${m[1]}`);
+  }
+});
+
+test("every prompt fits Runway's 1,000-character limit and strong moves are described in detail", () => {
+  for (const m of MOVE_IDS) for (const st of ["subtle", "normal", "strong"]) assert.ok(clipPrompt(m, st).length <= 1000, `${m} ${st}`);
+  for (const m of MOVE_IDS) if (m !== "still") {
+    assert.ok(MOVES[m].strong.length > MOVES[m].normal.length, m);
+    assert.match(clipPrompt(m, "strong"), /constant, clearly visible motion/);
   }
 });
