@@ -6,7 +6,7 @@ import { MODELS, MOVE_IDS, MOVES, STRENGTHS, creditsFor, defaultMove, isMove, is
 import { sortPhotos, type Photo } from "@/components/ai/QuickVideoTab";
 
 /*
-| AI WALKTHROUGH. Each chosen photo becomes a short camera-move clip made by Runway's AI, then the clips are
+| AI SCENE. Each chosen photo becomes a short camera-move clip made by Runway's AI, then the clips are
 | joined. You pick the model and see the credits before anything is spent. The AI can invent small details while
 | it moves, so watch every clip and make again any that changes the room.
 */
@@ -122,7 +122,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
   return (
     <div className="space-y-4" data-testid="walkthrough">
       <div className={box}>
-        <h2 className="text-xl font-bold text-stone-900">AI walkthrough</h2>
+        <h2 className="text-xl font-bold text-stone-900">Scene</h2>
         <p className="mt-1 text-sm text-stone-600">
           Each photo becomes a short camera move (walk in, pan, tilt, zoom) made by AI, then the clips are joined into one vertical video.
           This uses Runway credits. The AI can change small details while it moves, so watch every clip and make again any that changes the room.
@@ -238,7 +238,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
 
       {result && (
         <div className={box} data-testid="walkthrough-result">
-          <p className={cap}>Your walkthrough is ready</p>
+          <p className={cap}>Your scene is ready</p>
           <video src={result} controls playsInline className="mx-auto max-h-[70vh] rounded-lg bg-black" />
           <p className="mt-2 text-sm text-stone-600">It is saved with your other videos (it appears in the list above after you reload this page) and in the <b>Share</b> tab.</p>
         </div>
