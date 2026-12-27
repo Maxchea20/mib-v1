@@ -77,79 +77,79 @@ export const MOVES: Record<Move, MoveDef> = {
     label: "Walk in",
     subtle: "Slow, gentle forward glide into the room.",
     normal: "Smooth forward glide into the room, travelling a clear distance, as if walking in.",
-    strong: "Confident, fast forward dolly deep into the room, travelling several metres, with strong depth and parallax.",
+    strong: "Fast, confident forward dolly: the camera starts at the doorway end of the photo and travels deep into the room, about 4 to 5 metres, passing close by furniture so the foreground slides past quickly and the far wall grows to fill the frame, with strong depth and parallax.",
   },
   "zoom-in": {
     label: "Zoom in",
     subtle: "Very slow, gentle push-in toward the centre of the scene.",
     normal: "Smooth push-in toward the centre, the scene growing clearly larger in the frame.",
-    strong: "Strong, clearly visible push-in toward the centre, ending at about double the starting size.",
+    strong: "Strong, clearly visible push-in: it starts on the full view and ends about double the size, so the centre of the scene fills the frame and its details are close up, moving steadily from the first second to the last.",
   },
   "zoom-out": {
     label: "Zoom out",
     subtle: "Very slow, gentle pull-back revealing a little more of the scene.",
     normal: "Smooth pull-back, revealing clearly more of the scene.",
-    strong: "Strong, clearly visible pull-back, ending with the view about twice as wide as it started.",
+    strong: "Strong, clearly visible pull-back: it starts close on the centre of the scene and ends with the view about twice as wide, revealing the surroundings on every side, moving steadily from the first second to the last.",
   },
   "pan-right": {
     label: "Pan left to right",
     subtle: "Slow, gentle pan from left to right.",
     normal: "Smooth pan from left to right, sweeping across a clear part of the scene.",
-    strong: "Wide, sweeping pan from the far left to the far right, crossing most of the scene.",
+    strong: "Wide, sweeping pan: it starts on the far left edge of the scene and sweeps steadily to the far right edge, so the view at the end shows a completely different part of the scene than at the start.",
   },
   "pan-left": {
     label: "Pan right to left",
     subtle: "Slow, gentle pan from right to left.",
     normal: "Smooth pan from right to left, sweeping across a clear part of the scene.",
-    strong: "Wide, sweeping pan from the far right to the far left, crossing most of the scene.",
+    strong: "Wide, sweeping pan: it starts on the far right edge of the scene and sweeps steadily to the far left edge, so the view at the end shows a completely different part of the scene than at the start.",
   },
   "tilt-up": {
     label: "Tilt up",
     subtle: "Slow, gentle tilt from the bottom of the scene upward.",
     normal: "Smooth tilt from the bottom of the scene up toward the top, covering a clear part of the height.",
-    strong: "Big, sweeping tilt from the ground all the way up to the top of the scene.",
+    strong: "Big, sweeping tilt: it starts looking at the ground or floor and tilts steadily all the way up to the top of the scene, so the first and last frames show completely different heights.",
   },
   "tilt-down": {
     label: "Tilt down",
     subtle: "Slow, gentle tilt from the top of the scene downward.",
     normal: "Smooth tilt from the top of the scene down toward the bottom, covering a clear part of the height.",
-    strong: "Big, sweeping tilt from the very top of the scene all the way down to the ground.",
+    strong: "Big, sweeping tilt: it starts looking at the very top of the scene and tilts steadily all the way down to the ground, so the first and last frames show completely different heights.",
   },
   "orbit-left": {
     label: "Orbit left",
     subtle: "The camera arcs very slightly to the left around the centre of the scene.",
     normal: "The camera arcs smoothly around the centre of the scene to the left, keeping it in the middle of the frame.",
-    strong: "Wide, clearly visible orbit: the camera arcs far around the centre of the scene to the left, keeping it in the middle of the frame.",
+    strong: "Wide orbit: the camera arcs about 45 degrees around the centre of the scene to the left, so the angle on the subject clearly changes from the first frame to the last and the background shifts with strong parallax, keeping the subject in the middle of the frame.",
   },
   "orbit-right": {
     label: "Orbit right",
     subtle: "The camera arcs very slightly to the right around the centre of the scene.",
     normal: "The camera arcs smoothly around the centre of the scene to the right, keeping it in the middle of the frame.",
-    strong: "Wide, clearly visible orbit: the camera arcs far around the centre of the scene to the right, keeping it in the middle of the frame.",
+    strong: "Wide orbit: the camera arcs about 45 degrees around the centre of the scene to the right, so the angle on the subject clearly changes from the first frame to the last and the background shifts with strong parallax, keeping the subject in the middle of the frame.",
   },
   rise: {
     label: "Pull back and rise",
     subtle: "The camera pulls back and rises slightly.",
     normal: "The camera pulls back and rises smoothly, revealing more of the scene from higher up.",
-    strong: "The camera pulls far back and climbs high, like a crane shot, revealing the whole scene from above.",
+    strong: "The camera pulls far back and climbs high, like a crane or drone shot: it starts at eye level and ends several metres up, looking down, so the whole scene and its surroundings are revealed from above.",
   },
   "push-fast": {
     label: "Fast push-in",
     subtle: "Brisk push-in toward the centre of the scene.",
     normal: "Quick, energetic push-in toward the centre of the scene.",
-    strong: "Very fast, dramatic push-in toward the centre of the scene.",
+    strong: "Very fast, dramatic push-in toward the centre of the scene: it starts on the full view and rushes in until the centre fills the frame, ending at roughly three times the starting size.",
   },
   "whip-pan": {
     label: "Whip pan",
     subtle: "Brisk pan to the right.",
     normal: "Quick whip pan to the right, with natural motion blur.",
-    strong: "Very fast whip pan to the right across the whole scene, with strong motion blur.",
+    strong: "Very fast whip pan to the right across the whole scene, with strong motion blur, ending on the far right edge of the scene.",
   },
   "glide-past": {
     label: "Glide past",
     subtle: "The camera glides slowly and smoothly sideways, passing close by the foreground and revealing more of the room behind it.",
     normal: "The camera glides smoothly sideways past the foreground objects, like a gimbal walk, with the room behind it sliding into view.",
-    strong: "A long, smooth sideways glide: the camera slides far past the foreground objects, like a gimbal walk, revealing much more of the room.",
+    strong: "A long, smooth sideways glide like a gimbal walk: the camera starts at the far left and slides about 3 metres to the right, passing close by the foreground objects so they sweep across the frame quickly, with strong parallax between the foreground and the room behind, revealing a much wider part of the room.",
   },
   still: {
     label: "Hold still",
@@ -171,7 +171,7 @@ export const defaultMove = (index: number): Move => CYCLE[index % CYCLE.length];
  */
 export function clipPrompt(move: Move, strength: Strength = "normal"): string {
   const rule = "Real estate walkthrough shot. Keep the room exactly as in the photo: do not add, remove, move or change any furniture, walls, doors, windows, buildings or fixtures. No people.";
-  const tail = strength === "subtle" ? "Steady, natural light, no sudden changes." : strength === "normal" ? "Natural light, steady exposure." : "Only the camera moves: every object keeps its exact shape and position. Natural light.";
+  const tail = strength === "subtle" ? "Steady, natural light, no sudden changes." : strength === "normal" ? "Natural light, steady exposure." : "The camera is in constant, clearly visible motion from the very first frame to the last, with no pause at the start or end; the first and last frames look clearly different. Only the camera moves: every object keeps its exact shape and position. Natural light.";
   return `${rule} ${MOVES[move][strength]} ${tail}`;
 }
 

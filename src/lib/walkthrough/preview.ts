@@ -15,7 +15,7 @@ import type { Move, Strength } from "./models";
 export type Frame = { scale: number; x: number; y: number; rotate: number; blur: number };
 export type PreviewPath = { from: Frame; to: Frame; easing: string; speed: number };
 
-const K: Record<Strength, number> = { subtle: 0.5, normal: 1, strong: 1.8 };
+const K: Record<Strength, number> = { subtle: 0.5, normal: 1, strong: 2.2 };
 const f = (x = 0, y = 0, scale = 1, rotate = 0, blur = 0): Frame => ({ scale, x, y, rotate, blur });
 
 /** Scale needed so a photo shifted by x, y (percent) and turned by rotate (degrees) still fills its frame. */
