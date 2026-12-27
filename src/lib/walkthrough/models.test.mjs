@@ -46,7 +46,7 @@ test("the request for each model is silent, vertical and uses only allowed field
 test("validators and defaults", () => {
   assert.ok(isModel("veo3.1_fast") && !isModel("gen3") && !isModel(undefined));
   assert.ok(isMove("pan-left") && !isMove("fly"));
-  assert.equal(MOVE_IDS.length, 13);
+  assert.equal(MOVE_IDS.length, 14);
   assert.ok(isStrength("strong") && !isStrength("max"));
   assert.notEqual(defaultMove(0), defaultMove(1));
   assert.equal(defaultMove(6), defaultMove(0));

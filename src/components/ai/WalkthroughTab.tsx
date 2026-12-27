@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import MovePreview from "@/components/ai/MovePreview";
 import { MODELS, MOVE_IDS, MOVES, STRENGTHS, creditsFor, defaultMove, isMove, isStrength, modelDef, snapSeconds, type JoinStyle, type ModelId, type Move, type Strength } from "@/lib/walkthrough/models";
 import { sortPhotos, type Photo } from "@/components/ai/QuickVideoTab";
 
 /*
-| AI WALKTHROUGH. Each chosen photo becomes a short camera-move clip made by Runway's AI, then the clips are
+| AI SCENE. Each chosen photo becomes a short camera-move clip made by Runway's AI, then the clips are
 | joined. You pick the model and see the credits before anything is spent. The AI can invent small details while
 | it moves, so watch every clip and make again any that changes the room.
 */
@@ -21,6 +22,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
 
   const [chosen, setChosen] = useState<number[]>(() => photos.slice(0, 6).map((p) => p.id));
   const [moves, setMoves] = useState<Record<number, Move>>({});
+  const [previewing, setPreviewing] = useState<number | null>(null);
   const [strengths, setStrengths] = useState<Record<number, Strength>>({});
   const [allStrength, setAllStrength] = useState<Strength>("normal");
   const [model, setModel] = useState<ModelId>("gen4_turbo");
@@ -120,7 +122,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
   return (
     <div className="space-y-4" data-testid="walkthrough">
       <div className={box}>
-        <h2 className="text-xl font-bold text-stone-900">AI walkthrough</h2>
+        <h2 className="text-xl font-bold text-stone-900">Scene</h2>
         <p className="mt-1 text-sm text-stone-600">
           Each photo becomes a short camera move (walk in, pan, tilt, zoom) made by AI, then the clips are joined into one vertical video.
           This uses Runway credits. The AI can change small details while it moves, so watch every clip and make again any that changes the room.
@@ -183,6 +185,10 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
                   </div>
                   <button type="button" onClick={() => toggle(id)} disabled={running} aria-label="Remove photo" className="h-11 w-11 shrink-0 rounded border border-stone-300 text-lg disabled:opacity-30">✕</button>
                 </div>
+                <button type="button" onClick={() => setPreviewing((v) => (v === id ? null : id))} aria-expanded={previewing === id} data-testid="preview-toggle" className="mt-2 min-h-11 w-full rounded-lg border border-stone-300 px-3 text-sm font-bold text-stone-800">
+                  {previewing === id ? "Hide preview" : "Preview this move (free)"}
+                </button>
+                {previewing === id && p.image_url && <MovePreview key={`${id}-${moveOf(id)}-${strengthOf(id)}-${secs}`} src={p.image_url} move={moveOf(id)} strength={strengthOf(id)} seconds={secs} />}
                 {c?.status === "done" && c.url && (
                   <div className="mt-2 flex items-end gap-3">
                     <video src={c.url} controls playsInline loop preload="metadata" className="h-48 rounded-lg bg-black" />
@@ -232,7 +238,7 @@ export default function WalkthroughTab({ listing }: { listing: Listing }) {
 
       {result && (
         <div className={box} data-testid="walkthrough-result">
-          <p className={cap}>Your walkthrough is ready</p>
+          <p className={cap}>Your scene is ready</p>
           <video src={result} controls playsInline className="mx-auto max-h-[70vh] rounded-lg bg-black" />
           <p className="mt-2 text-sm text-stone-600">It is saved with your other videos (it appears in the list above after you reload this page) and in the <b>Share</b> tab.</p>
         </div>

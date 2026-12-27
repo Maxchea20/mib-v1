@@ -60,7 +60,7 @@ export function clipBody(id: ModelId, promptImage: string, promptText: string, s
 
 export type Move =
   | "walk-in" | "zoom-in" | "zoom-out" | "pan-right" | "pan-left" | "tilt-up" | "tilt-down"
-  | "orbit-left" | "orbit-right" | "rise" | "push-fast" | "whip-pan" | "still";
+  | "orbit-left" | "orbit-right" | "rise" | "push-fast" | "whip-pan" | "glide-past" | "still";
 /** How much the camera moves. The wording is stronger, but every strength still says the room must not change. */
 export type Strength = "subtle" | "normal" | "strong";
 export const STRENGTHS: { id: Strength; label: string }[] = [
@@ -144,6 +144,12 @@ export const MOVES: Record<Move, MoveDef> = {
     subtle: "Brisk pan to the right.",
     normal: "Quick whip pan to the right, with natural motion blur.",
     strong: "Very fast whip pan to the right across the whole scene, with strong motion blur.",
+  },
+  "glide-past": {
+    label: "Glide past",
+    subtle: "The camera glides slowly and smoothly sideways, passing close by the foreground and revealing more of the room behind it.",
+    normal: "The camera glides smoothly sideways past the foreground objects, like a gimbal walk, with the room behind it sliding into view.",
+    strong: "A long, smooth sideways glide: the camera slides far past the foreground objects, like a gimbal walk, revealing much more of the room.",
   },
   still: {
     label: "Hold still",
