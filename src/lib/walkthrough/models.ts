@@ -60,7 +60,8 @@ export function clipBody(id: ModelId, promptImage: string, promptText: string, s
 
 export type Move =
   | "walk-in" | "zoom-in" | "zoom-out" | "pan-right" | "pan-left" | "tilt-up" | "tilt-down"
-  | "orbit-left" | "orbit-right" | "rise" | "push-fast" | "whip-pan" | "glide-past" | "still";
+  | "orbit-left" | "orbit-right" | "rise" | "push-fast" | "whip-pan" | "glide-past"
+  | "zoom-in-out" | "sweep-right" | "sweep-left" | "still";
 /** How much the camera moves. The wording is stronger, but every strength still says the room must not change. */
 export type Strength = "subtle" | "normal" | "strong";
 export const STRENGTHS: { id: Strength; label: string }[] = [
@@ -150,6 +151,24 @@ export const MOVES: Record<Move, MoveDef> = {
     subtle: "The camera glides slowly and smoothly sideways, passing close by the foreground and revealing more of the room behind it.",
     normal: "The camera glides smoothly sideways past the foreground objects, like a gimbal walk, with the room behind it sliding into view.",
     strong: "A long, smooth sideways glide like a gimbal walk: the camera starts at the far left and slides about 3 metres to the right, passing close by the foreground objects so they sweep across the frame quickly, with strong parallax between the foreground and the room behind, revealing a much wider part of the room.",
+  },
+  "zoom-in-out": {
+    label: "Zoom in, then out",
+    subtle: "The camera pushes in slowly and slightly, then eases back out to the starting view, one smooth round trip.",
+    normal: "One smooth round trip: the camera pushes steadily in toward the centre for the first half of the clip, then pulls steadily back out for the second half, ending on the same view it started with.",
+    strong: "One big round trip: for the first half of the clip the camera pushes steadily in until the centre of the scene fills the frame, about double the starting size, then in the second half it pulls steadily all the way back out to exactly the starting view. Clearly visible motion the whole time, with no pause at the turning point.",
+  },
+  "sweep-right": {
+    label: "Look left to right, then back",
+    subtle: "The camera turns slowly and slightly from left to right, then turns back to the left to the starting view.",
+    normal: "One smooth round trip: the camera pans from left to right for the first half of the clip, then pans back from right to left for the second half, ending on the view it started with.",
+    strong: "One wide round trip: for the first half of the clip the camera pans steadily from the far left edge of the scene to the far right edge, then in the second half it pans steadily all the way back from right to left to the starting view. Clearly visible motion the whole time, with no pause at the turning point.",
+  },
+  "sweep-left": {
+    label: "Look right to left, then back",
+    subtle: "The camera turns slowly and slightly from right to left, then turns back to the right to the starting view.",
+    normal: "One smooth round trip: the camera pans from right to left for the first half of the clip, then pans back from left to right for the second half, ending on the view it started with.",
+    strong: "One wide round trip: for the first half of the clip the camera pans steadily from the far right edge of the scene to the far left edge, then in the second half it pans steadily all the way back from left to right to the starting view. Clearly visible motion the whole time, with no pause at the turning point.",
   },
   still: {
     label: "Hold still",
