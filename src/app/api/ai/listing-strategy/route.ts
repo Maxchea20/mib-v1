@@ -1,0 +1,72 @@
+import OpenAI from "openai";
+import { NextResponse } from "next/server";
+import { TEXT_MODEL } from "@/lib/aiModels";
+import { requireUser } from "@/lib/apiAuth";
+import { captionLang } from "@/lib/facebookCaption";
+import { LISTING_FIELDS, STRATEGY_SCHEMA, analysisPhotos, readStrategy, strategyInstructions } from "@/lib/listingStrategy";
+import { createClient } from "@/lib/supabase/server";
+
+export const maxDuration = 300;
+
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+/** Status and message for the owner's screen, with any key-like text removed. */
+function describeError(e: unknown): string {
+  const err = e as { status?: number; message?: string } | null;
+  return [err?.status ? `HTTP ${err.status}` : "", err?.message ?? String(e)]
+    .filter(Boolean)
+    .join(" | ")
+    .replace(/sk-[A-Za-z0-9_\-*.]{6,}/g, "sk-…")
+    .replace(/\s+/g, " ")
+    .slice(0, 300);
+}
+
+const fail = (error: string, status: number, detail?: string) => NextResponse.json({ success: false, error, detail }, { status });
+
+/** Reads the listing and its photos, then returns a marketing report and a caption. It saves and publishes nothing. */
+export async function POST(request: Request) {
+  const auth = await requireUser();
+  if (!auth.user) return auth.response;
+
+  try {
+    const body = await request.json();
+    const listingId = Number(body?.listingId);
+    if (!Number.isSafeInteger(listingId) || listingId <= 0) return fail("Choose a listing first.", 400);
+
+    // The signed-in user's own client, so the database's access rules apply.
+    const supabase = await createClient();
+    const { data: row, error } = await supabase
+      .from("properties")
+      .select("*, property_photos ( photo_type, image_url, sort_order, created_at )")
+      .eq("id", listingId)
+      .maybeSingle();
+    if (error) return fail("Could not read the listing.", 500, error.message);
+    if (!row) return fail("Listing not found.", 404);
+
+    const listing = Object.fromEntries(LISTING_FIELDS.map((f) => [f, row[f]]).filter(([, v]) => v !== null && v !== undefined && v !== ""));
+    const photos = analysisPhotos(row.property_photos, process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
+
+    const response = await openai.responses.create({
+      model: TEXT_MODEL,
+      instructions: strategyInstructions(body?.platform, captionLang(body?.language)),
+      input: [
+        {
+          role: "user",
+          content: [
+            { type: "input_text", text: `LISTING DATA:\n${JSON.stringify(listing)}\n\n${photos.length ? `${photos.length} photo(s) follow.` : "No photos could be supplied."}` },
+            ...photos.flatMap((p) => [
+              { type: "input_text" as const, text: `Photo ${p.n} (saved as: ${p.type})` },
+              { type: "input_image" as const, image_url: p.url, detail: "auto" as const },
+            ]),
+          ],
+        },
+      ],
+      text: { format: { type: "json_schema", name: "listing_strategy", strict: true, schema: STRATEGY_SCHEMA } },
+    });
+
+    return NextResponse.json({ success: true, photos, ...readStrategy(response.output_text, photos) });
+  } catch (error) {
+    console.error("LISTING STRATEGY ERROR:", error);
+    return fail("Failed to analyse the listing.", 500, describeError(error));
+  }
+}

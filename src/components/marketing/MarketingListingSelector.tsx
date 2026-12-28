@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
+import type { AnalysisPhoto } from "@/lib/listingStrategy";
 import { coverPhotoMap } from "@/lib/photoTemplates";
 import { supabase } from "@/lib/supabase";
 import { applyList, cleanListName, languageLabel, languageMatches, type GroupList } from "@/lib/groupLists";
@@ -78,6 +79,18 @@ export default function MarketingListingSelector({
 
   const [showPreview, setShowPreview] =
     useState(false);
+
+  // The listing analysis is for reading only; just its caption goes into `content`.
+  const [analysing, setAnalysing] = useState(false);
+  // Changes whenever the caption is cleared, so a slow analysis can't land on another listing.
+  const analysisRun = useRef(0);
+  const [analysis, setAnalysis] = useState<{
+    listingId: number;
+    platform: string;
+    language: CaptionLang;
+    report: string;
+    photos: AnalysisPhoto[];
+  } | null>(null);
 
   const [selectedPhotos, setSelectedPhotos] =
     useState<string[]>([]);
@@ -247,6 +260,8 @@ export default function MarketingListingSelector({
     setSearch("");
 
     setContent("");
+    setAnalysis(null);
+    analysisRun.current += 1;
     setError("");
     setSuccess("");
     setShowPreview(false);
@@ -498,6 +513,8 @@ export default function MarketingListingSelector({
     setError("");
     setSuccess("");
     setContent("");
+    setAnalysis(null);
+    analysisRun.current += 1;
     setShowPreview(false);
 
     try {
@@ -611,6 +628,68 @@ export default function MarketingListingSelector({
       );
     } finally {
       setGenerating(false);
+    }
+  }
+
+  /*
+  |--------------------------------------------------------------------------
+  | ANALYSE LISTING (report + caption from the listing and its photos)
+  |--------------------------------------------------------------------------
+  */
+
+  async function analyseListing() {
+    if (!selectedListing) {
+      return;
+    }
+
+    const asked = {
+      listingId: selectedListing.id,
+      platform,
+      language: captionLanguage,
+    };
+
+    setAnalysing(true);
+    setError("");
+    setSuccess("");
+    setContent("");
+    setAnalysis(null);
+    analysisRun.current += 1;
+    setShowPreview(false);
+    const run = analysisRun.current;
+
+    try {
+      const response = await fetch("/api/ai/listing-strategy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(asked),
+      });
+
+      const data = await response.json();
+
+      if (run !== analysisRun.current) {
+        return;
+      }
+
+      if (!response.ok || !data.success) {
+        throw new Error(
+          `${data.error || "Failed to analyse the listing."}${data.detail ? ` (${data.detail})` : ""}`
+        );
+      }
+
+      setAnalysis({ ...asked, report: data.report, photos: data.photos });
+      setContent(data.caption);
+
+      if (data.photoUrls.length > 0) {
+        setSelectedPhotos(data.photoUrls);
+      }
+    } catch (err) {
+      console.error("Listing analysis error:", err);
+      if (run !== analysisRun.current) {
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Failed to analyse the listing.");
+    } finally {
+      setAnalysing(false);
     }
   }
 
@@ -1080,6 +1159,8 @@ export default function MarketingListingSelector({
                 }
 
                 setContent("");
+                setAnalysis(null);
+                analysisRun.current += 1;
                 setError("");
                 setSuccess("");
                 setShowPreview(false);
@@ -1132,6 +1213,8 @@ export default function MarketingListingSelector({
                   onClick={() => {
                     setCaptionLanguage(l.id);
                     setContent("");
+                    setAnalysis(null);
+                    analysisRun.current += 1;
                     setError("");
                     setSuccess("");
                     setShowPreview(false);
@@ -1463,6 +1546,7 @@ export default function MarketingListingSelector({
             }
             disabled={
               generating ||
+              analysing ||
               posting
             }
             className="bg-purple-600 hover:bg-purple-700 disabled:bg-gray-400 text-white px-5 py-3 rounded-lg font-semibold transition"
@@ -1471,6 +1555,19 @@ export default function MarketingListingSelector({
               ? "✨ Generating..."
               : "🤖 Generate Marketing Post"}
           </button>
+
+          <button
+            type="button"
+            onClick={analyseListing}
+            disabled={generating || analysing || posting}
+            className="mt-3 sm:mt-0 sm:ml-3 border border-purple-600 text-purple-700 bg-white hover:bg-purple-50 disabled:opacity-50 px-5 py-3 rounded-lg font-semibold transition"
+          >
+            {analysing ? "🔍 Analysing photos and details..." : "🔍 Analyse listing"}
+          </button>
+
+          <p className="mt-2 text-xs text-gray-500">
+            Analyse listing studies the details and photos, then writes a report and a caption. It takes longer and uses more AI credit.
+          </p>
 
           {/* ERROR */}
 
@@ -1491,6 +1588,39 @@ export default function MarketingListingSelector({
               </p>
             </div>
           )}
+
+          {/* ANALYSIS REPORT */}
+
+          {analysis &&
+            analysis.listingId === selectedId &&
+            analysis.platform === platform &&
+            analysis.language === captionLanguage && (
+              <details open className="mt-6 border rounded-xl bg-white p-5">
+                <summary className="cursor-pointer text-lg font-bold text-black">
+                  Listing analysis (not posted)
+                </summary>
+
+                {analysis.photos.length > 0 && (
+                  <div className="mt-4 flex gap-2 overflow-x-auto pb-2">
+                    {analysis.photos.map((photo) => (
+                      <figure key={photo.n} className="w-24 shrink-0">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={photo.url} alt={`Photo ${photo.n}: ${photo.type}`} className="w-24 h-24 rounded-lg object-cover" />
+                        <figcaption className="mt-1 text-xs text-gray-500">Photo {photo.n}</figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                )}
+
+                <p className="mt-4 whitespace-pre-wrap break-words text-sm leading-6 text-black">
+                  {analysis.report}
+                </p>
+
+                <p className="mt-4 text-xs text-gray-500">
+                  The caption is in the box below, with the recommended photos ticked. Please check both before you post.
+                </p>
+              </details>
+            )}
 
           {/* GENERATED CONTENT */}
 
