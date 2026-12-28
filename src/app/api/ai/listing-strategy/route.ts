@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { NextResponse } from "next/server";
-import { TEXT_MODEL } from "@/lib/aiModels";
+import { STRATEGY_MODEL, TEXT_MODEL } from "@/lib/aiModels";
 import { requireUser } from "@/lib/apiAuth";
 import { captionLang } from "@/lib/facebookCaption";
 import { LISTING_FIELDS, STRATEGY_SCHEMA, analysisPhotos, readStrategy, strategyInstructions } from "@/lib/listingStrategy";
@@ -46,8 +46,9 @@ export async function POST(request: Request) {
     const listing = Object.fromEntries(LISTING_FIELDS.map((f) => [f, row[f]]).filter(([, v]) => v !== null && v !== undefined && v !== ""));
     const photos = analysisPhotos(row.property_photos, process.env.NEXT_PUBLIC_SUPABASE_URL ?? "");
 
-    const response = await openai.responses.create({
-      model: TEXT_MODEL,
+    const ask = (model: string) => openai.responses.create({
+      model,
+      reasoning: { effort: "medium" },
       instructions: strategyInstructions(body?.platform, captionLang(body?.language)),
       input: [
         {
@@ -62,6 +63,12 @@ export async function POST(request: Request) {
         },
       ],
       text: { format: { type: "json_schema", name: "listing_strategy", strict: true, schema: STRATEGY_SCHEMA } },
+    });
+
+    // If this account cannot use the stronger model, still write the post with the usual one.
+    const response = await ask(STRATEGY_MODEL).catch((e: { status?: number }) => {
+      if (e?.status === 403 || e?.status === 404) return ask(TEXT_MODEL);
+      throw e;
     });
 
     const { caption, photoUrls } = readStrategy(response.output_text, photos);
