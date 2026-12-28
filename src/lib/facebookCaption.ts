@@ -39,3 +39,14 @@ export function languageRule(lang: CaptionLang): string {
   }
   return `- Write the post in English.`;
 }
+
+/** The agent's own contact, added by code to every generated post so the AI can never drop or mistype it. */
+export const CONTACT_NAME = "Max Chea";
+export const CONTACT_NUMBER = "016-5210993";
+
+export function withContact(caption: string, lang: CaptionLang): string {
+  const text = caption.trim();
+  if (text.includes(CONTACT_NAME) && text.includes(CONTACT_NUMBER)) return text;
+  const label = lang === "ms" ? "Hubungi: " : lang === "zh" ? "联系：" : "Contact: ";
+  return `${text}\n\n${label}${CONTACT_NAME} ${CONTACT_NUMBER}`;
+}

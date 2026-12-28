@@ -56,6 +56,7 @@ APP RULES (these override anything above that conflicts)
 - The accuracy rules below apply to the caption. Scarcity, investment, business suitability and lifestyle claims are allowed only when the listing data states them.
 - Something seen only in a photo may be mentioned in the caption only if it is plainly visible; anything that needs verification stays out of the caption.
 - The post is for: ${name}. Keep the length and layout comfortable to read there. The marketing angle, post format, opening hook and audience are yours to decide for each listing, as in sections 4 to 8. Do not fall back to a plain specification list unless that is truly the best choice.
+- Do not write any contact name or phone number; the app adds them under the post.
 - The owner has already chosen the caption language. Do not switch to another or add a second one. Write the caption in this one:
 ${languageRule(lang)}
 

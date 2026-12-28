@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { NextResponse } from "next/server";
 import { STRATEGY_MODEL, TEXT_MODEL } from "@/lib/aiModels";
 import { requireUser } from "@/lib/apiAuth";
-import { captionLang } from "@/lib/facebookCaption";
+import { captionLang, withContact } from "@/lib/facebookCaption";
 import { LISTING_FIELDS, STRATEGY_SCHEMA, analysisPhotos, readStrategy, strategyInstructions } from "@/lib/listingStrategy";
 import { createClient } from "@/lib/supabase/server";
 
@@ -72,7 +72,7 @@ export async function POST(request: Request) {
     });
 
     const { caption, photoUrls } = readStrategy(response.output_text, photos);
-    return NextResponse.json({ success: true, content: caption, photoUrls });
+    return NextResponse.json({ success: true, content: withContact(caption, captionLang(body?.language)), photoUrls });
   } catch (error) {
     console.error("LISTING STRATEGY ERROR:", error);
     return fail("Failed to write the post.", 500, describeError(error));

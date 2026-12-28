@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { captionLang, languageRule, CAPTION_LANGS } from "./facebookCaption.ts";
+import { captionLang, languageRule, withContact, CAPTION_LANGS } from "./facebookCaption.ts";
 
 test("only known languages are accepted, everything else is English", () => {
   assert.equal(captionLang("ms"), "ms");
@@ -24,4 +24,12 @@ test("BM and Chinese rules keep the facts and numbers untouched", () => {
     assert.ok(r.includes("RM") && r.includes("WhatsApp"), l);
     assert.ok(!/invent/i.test(r) || /not/.test(r));
   }
+});
+
+test("every post ends with the agent's name and number, once", () => {
+  assert.equal(withContact(" Post ", "en"), "Post\n\nContact: Max Chea 016-5210993");
+  assert.ok(withContact("Post", "ms").endsWith("Hubungi: Max Chea 016-5210993"));
+  assert.ok(withContact("Post", "zh").endsWith("联系：Max Chea 016-5210993"));
+  const done = withContact("Post", "en");
+  assert.equal(withContact(done, "en"), done);
 });

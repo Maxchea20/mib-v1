@@ -2,7 +2,7 @@ import OpenAI from "openai";
 import { TEXT_MODEL } from "@/lib/aiModels";
 import { requireUser } from "@/lib/apiAuth";
 import { NextResponse } from "next/server";
-import { captionLang, languageRule } from "@/lib/facebookCaption";
+import { captionLang, languageRule, withContact } from "@/lib/facebookCaption";
 import { FACT_RULES, PLATFORM_STYLE } from "@/lib/facebookRules";
 
 export const maxDuration = 60;
@@ -119,6 +119,7 @@ OUTPUT
 ==================================================
 
 - Return ONLY the Facebook post.
+- Do not write any contact name or phone number; the app adds them under the post.
 - Do not explain what you did.
 - Do not include labels such as "Facebook Profile Version".
 - Do not wrap the response in quotation marks.
@@ -152,7 +153,7 @@ OUTPUT
 
     return NextResponse.json({
       success: true,
-      content: response.output_text,
+      content: withContact(response.output_text, lang),
     });
 
   } catch (error) {
