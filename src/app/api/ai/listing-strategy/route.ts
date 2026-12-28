@@ -23,7 +23,7 @@ function describeError(e: unknown): string {
 
 const fail = (error: string, status: number, detail?: string) => NextResponse.json({ success: false, error, detail }, { status });
 
-/** Reads the listing and its photos, then returns a marketing report and a caption. It saves and publishes nothing. */
+/** Reads the listing and its photos, then returns a ready post and the photos to use. It saves and publishes nothing. */
 export async function POST(request: Request) {
   const auth = await requireUser();
   if (!auth.user) return auth.response;
@@ -64,9 +64,10 @@ export async function POST(request: Request) {
       text: { format: { type: "json_schema", name: "listing_strategy", strict: true, schema: STRATEGY_SCHEMA } },
     });
 
-    return NextResponse.json({ success: true, photos, ...readStrategy(response.output_text, photos) });
+    const { caption, photoUrls } = readStrategy(response.output_text, photos);
+    return NextResponse.json({ success: true, content: caption, photoUrls });
   } catch (error) {
     console.error("LISTING STRATEGY ERROR:", error);
-    return fail("Failed to analyse the listing.", 500, describeError(error));
+    return fail("Failed to write the post.", 500, describeError(error));
   }
 }
