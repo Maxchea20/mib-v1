@@ -135,7 +135,7 @@ export default function QueueBoard({
           {refreshing ? "Refreshing…" : "Refresh now"}
         </button>
       </div>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="worker-list">
+      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3" data-testid="worker-list">
         {panels.map((p) => {
           const tone = p.online ? "border-emerald-300 bg-emerald-50 text-emerald-900" : p.known ? "border-red-300 bg-red-50 text-red-900" : "border-amber-300 bg-amber-50 text-amber-900";
           return (

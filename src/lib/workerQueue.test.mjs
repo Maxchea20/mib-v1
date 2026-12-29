@@ -124,6 +124,19 @@ test("the old MIB Desktop row counts as Woody; a worker that never started says 
   assert.match(panelText(woody, now), /idle/);
 });
 
+test("Patty has her own panel with only her own jobs", async () => {
+  const { workerPanels } = await import("./workerQueue.ts");
+  const now = Date.parse("2026-11-26T12:00:00Z");
+  const seen = "2026-11-26T11:59:50Z";
+  const workers = [{ id: "a", worker_name: "Woody", status: "online", last_seen: seen }, { id: "c", worker_name: "Patty", status: "online", last_seen: seen }];
+  const jobs = [{ id: 1, worker_id: "c", job_type: "facebook_page_group_post", status: "queued", created_at: null }];
+  const [woody, , patty] = workerPanels(workers, jobs, now);
+  assert.equal(patty.name, "Patty");
+  assert.equal(patty.waiting, 1);
+  assert.equal(woody.waiting, 0);
+  assert.equal(jobLabel("facebook_page_group_post"), "Facebook group post (page)");
+});
+
 test("which jobs can be cancelled or deleted", async () => {
   const { canRemoveJob, removeLabel, WAITING_STATUSES, FAILED_STATUSES } = await import("./workerQueue.ts");
   assert.equal(canRemoveJob("waiting", false), true);

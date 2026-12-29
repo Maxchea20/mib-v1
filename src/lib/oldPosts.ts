@@ -22,6 +22,8 @@ export type PostRow = {
   posted_at: string;
   removed_at?: string | null;
   error?: string | null;
+  /** 'page' = Patty posted it as the page; anything else = Woody, as the profile. */
+  posted_as?: string | null;
 };
 
 const POST_LINK = /^https?:\/\/(?:www\.|m\.|web\.)?facebook\.com\/groups\/[^/?#]+\/(?:posts|permalink)\/\d+/i;

@@ -48,7 +48,7 @@ export default function OldPostsBoard({
   async function send() {
     const ids = rows.filter((p) => picked.has(p.id)).map((p) => p.id);
     if (ids.length === 0 || busy) return;
-    if (!window.confirm(`Delete ${ids.length} Facebook post${ids.length === 1 ? "" : "s"}? Woody will remove them from Facebook, one at a time. This cannot be undone.`)) return;
+    if (!window.confirm(`Delete ${ids.length} Facebook post${ids.length === 1 ? "" : "s"}? They are removed from Facebook one at a time. This cannot be undone.`)) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -59,7 +59,7 @@ export default function OldPostsBoard({
       } else {
         setSent((prev) => new Set([...prev, ...ids]));
         setPicked(new Set());
-        setMessage({ ok: true, text: `${json.jobCount} delete job${json.jobCount === 1 ? "" : "s"} sent to Woody. Watch them on the Worker queue page.` });
+        setMessage({ ok: true, text: `${json.jobCount} delete job${json.jobCount === 1 ? "" : "s"} sent. Watch them on the Worker queue page.` });
       }
     } catch {
       setMessage({ ok: false, text: "Network problem. Nothing was sent." });

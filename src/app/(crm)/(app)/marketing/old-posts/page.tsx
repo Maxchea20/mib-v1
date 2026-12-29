@@ -11,7 +11,7 @@ import { sortDue, summarize, isDue, type PostRow } from "@/lib/oldPosts";
 */
 
 const nowMs = () => Date.now();
-const COLUMNS = "id, listing_id, group_url, post_url, status, posted_at, removed_at, error";
+const COLUMNS = "id, listing_id, group_url, post_url, status, posted_at, removed_at, error, posted_as";
 
 export default async function OldPostsPage() {
   const supabase = await createClient();
@@ -34,7 +34,7 @@ export default async function OldPostsPage() {
       <PostingNav />
       <h1 className="text-3xl font-bold">Old Facebook posts</h1>
       <p className="mt-2 text-slate-600">
-        Posts Woody made to your Facebook groups 14 or more days ago. Tick the ones to remove, then press Delete: Woody opens each post and deletes it,
+        Posts Woody and Patty made to your Facebook groups 14 or more days ago. Tick the ones to remove, then press Delete: whoever made each post opens it and deletes it,
         one at a time, so you can repost fresh. Nothing is deleted until you press the button.
       </p>
       <OldPostsBoard

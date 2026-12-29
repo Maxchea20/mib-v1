@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { INTAKE_WORKER } from "@/lib/workerRoles";
+import { POSTING_WORKER_NAMES } from "@/lib/workerRoles";
 
 import { createClient } from "@/lib/supabase/server";
 import { requireUser } from "@/lib/apiAuth";
@@ -153,7 +153,7 @@ export async function POST(request: Request) {
     const { data: worker, error: workerError } = await supabase
       .from("desktop_workers")
       .select("id, worker_name")
-      .eq("status", "online").neq("worker_name", INTAKE_WORKER)
+      .eq("status", "online").in("worker_name", POSTING_WORKER_NAMES)
       .order("last_seen", { ascending: false })
       .limit(1)
       .maybeSingle();

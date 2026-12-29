@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { INTAKE_WORKER } from "@/lib/workerRoles";
+import { PAGE_POST_JOB, PAGE_WORKER, POSTING_WORKER_NAMES, postAsFrom } from "@/lib/workerRoles";
 
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
@@ -56,6 +56,10 @@ export async function POST(request: Request) {
             url.trim() !== ""
         )
       : [];
+
+    // "page" = Patty posts as the page; anything else = Woody posts as the profile.
+    const asPage = postAsFrom(body?.postAs) === "page";
+    const workerLabel = asPage ? "Patty (the page worker)" : "Woody (the posting worker)";
 
     const scheduledAt =
       typeof body?.scheduledAt === "string" &&
@@ -183,7 +187,7 @@ export async function POST(request: Request) {
       .eq(
         "status",
         "online"
-      ).neq("worker_name", INTAKE_WORKER)
+      ).in("worker_name", asPage ? [PAGE_WORKER] : POSTING_WORKER_NAMES)
       .order(
         "last_seen",
         {
@@ -203,7 +207,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            "Failed to find the posting worker (Woody).",
+            `Failed to find ${workerLabel}.`,
         },
         { status: 500 }
       );
@@ -214,7 +218,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            "Woody (the posting worker) is not online.",
+            `${workerLabel} is not online.`,
         },
         { status: 503 }
       );
@@ -237,7 +241,7 @@ export async function POST(request: Request) {
           worker.id,
 
         job_type:
-          "facebook_group_post",
+          asPage ? PAGE_POST_JOB : "facebook_group_post",
 
         payload: {
           listing_id:

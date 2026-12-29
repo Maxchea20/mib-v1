@@ -33,6 +33,8 @@ export const STUCK_AFTER_MS = 20 * 60_000;
 export const JOB_LABELS: Record<string, string> = {
   iproperty_create_listing: "iProperty post",
   facebook_group_post: "Facebook group post",
+  facebook_page_group_post: "Facebook group post (page)",
+  facebook_page_delete_post: "Facebook post removal (page)",
   google_business_post: "Google Business post",
   generate_property_video: "Property video",
   listing_intake: "Listing intake",
@@ -157,10 +159,11 @@ export function workerSummary(state: WorkerState, counts: Counts, now: number): 
 
 /* ------------------------------------------------------------ named workers */
 
-/** The two workers the page always shows, even before one has ever started. */
+/** The workers the page always shows, even before one has ever started. */
 export const WORKER_PANELS = [
-  { name: "Woody", role: "Posts to Facebook groups, iProperty and Google Business, and makes property videos." },
+  { name: "Woody", role: "Posts to Facebook groups as your profile, and to iProperty and Google Business, and makes property videos." },
   { name: "Becky", role: "Reads Facebook links from co-broke agents into draft listings." },
+  { name: "Patty", role: "Posts to Facebook groups as your page, Maxchea Property." },
 ] as const;
 
 export type PanelView = {

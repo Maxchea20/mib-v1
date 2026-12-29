@@ -1,5 +1,6 @@
 "use client";
 
+import type { PostAs } from "@/lib/workerRoles";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
 import { coverPhotoMap } from "@/lib/photoTemplates";
@@ -57,6 +58,9 @@ export default function MarketingListingSelector({
 
   const [postingMode, setPostingMode] =
     useState<"now" | "schedule">("now");
+
+  // Who posts to the groups: Woody as the profile, or Patty as the page.
+  const [postAs, setPostAs] = useState<PostAs>("profile");
 
   const [scheduledAt, setScheduledAt] =
     useState("");
@@ -674,6 +678,8 @@ export default function MarketingListingSelector({
 
               imageUrls:
   orderedSelectedPhotos,
+
+              postAs,
 
               scheduledAt:
                 postingMode === "schedule"
@@ -1614,6 +1620,25 @@ export default function MarketingListingSelector({
                   <h3 className="font-semibold text-black mb-3">
                     Facebook Group Posting
                   </h3>
+
+                  <p className="mb-2 text-sm font-medium text-gray-700">Post as</p>
+                  <div className="mb-4 flex flex-wrap gap-3" data-testid="post-as">
+                    {([["profile", "My profile (Woody)"], ["page", "Maxchea Property page (Patty)"]] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={postAs === value}
+                        onClick={() => setPostAs(value)}
+                        disabled={posting}
+                        className={`px-4 py-2 rounded-lg border text-sm font-medium ${postAs === value ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {postAs === "page" && (
+                    <p className="mb-4 text-xs text-gray-500">Only pick groups the page has joined. Patty stops at 10 posts a day.</p>
+                  )}
 
                   <div className="flex gap-3 mb-4">
 

@@ -1,5 +1,6 @@
 export const dynamic = "force-dynamic";
 
+import { PAGE_POST_JOB } from "@/lib/workerRoles";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -34,7 +35,7 @@ export default async function DashboardPage() {
     supabase
       .from("desktop_jobs")
       .select("*", { count: "exact", head: true })
-      .eq("job_type", "facebook_group_post")
+      .in("job_type", ["facebook_group_post", PAGE_POST_JOB])
       .in("status", status)
       .gte("created_at", dayStart);
 
@@ -135,7 +136,7 @@ export default async function DashboardPage() {
         <Card className="p-5">
           <p className="label-caption mb-2">Jobs in the queue</p>
           <p className="font-data text-3xl font-semibold text-[var(--ink)]">{queued}</p>
-          <p className="mt-1 text-xs text-[var(--ink-muted)]">waiting or running for Woody / Becky</p>
+          <p className="mt-1 text-xs text-[var(--ink-muted)]">waiting or running for Woody / Becky / Patty</p>
         </Card>
         <Card className="p-5">
           <p className="label-caption mb-2">Live on website</p>

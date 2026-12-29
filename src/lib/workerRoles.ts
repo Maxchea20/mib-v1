@@ -5,7 +5,8 @@
 |
 | Each MIB Desktop worker has a name and only its own kind of jobs:
 |
-|   Woody   the posting worker: Facebook groups, iProperty, Google Business, property videos
+|   Woody   the posting worker: Facebook groups AS THE PROFILE, iProperty, Google Business, property videos
+|   Patty   the page worker: Facebook groups AS THE PAGE, and nothing else
 |   Becky   the intake worker: reads Facebook links from co-broke agents into draft listings
 |
 | A job is only ever sent to the worker that handles its type. A worker with any other name
@@ -18,12 +19,27 @@
 export const POSTING_WORKER = "Woody";
 export const INTAKE_WORKER = "Becky";
 export const INTAKE_JOB_TYPE = "listing_intake";
+export const PAGE_WORKER = "Patty";
+export const PAGE_POST_JOB = "facebook_page_group_post";
+export const PAGE_DELETE_JOB = "facebook_page_delete_post";
+export const PAGE_JOB_TYPES: string[] = [PAGE_POST_JOB, PAGE_DELETE_JOB];
+
+/** The names Woody's row can have in the database (an older copy registered as "MIB Desktop"). Look him up by these, never by "anyone but Becky". */
+export const POSTING_WORKER_NAMES = [POSTING_WORKER, "MIB Desktop"];
+
+/** Who a Facebook group post goes out as. Anything unclear means the profile, as it always was. */
+export type PostAs = "profile" | "page";
+export const postAsFrom = (value: unknown): PostAs => (value === "page" ? "page" : "profile");
 
 /** The worker that must handle this kind of job. */
-export const workerNameFor = (jobType: string): string => (jobType === INTAKE_JOB_TYPE ? INTAKE_WORKER : POSTING_WORKER);
+export const workerNameFor = (jobType: string): string =>
+  jobType === INTAKE_JOB_TYPE ? INTAKE_WORKER : PAGE_JOB_TYPES.includes(jobType) ? PAGE_WORKER : POSTING_WORKER;
 
 /** Can the worker with this name run this kind of job? */
 export function workerCanRun(workerName: string | null | undefined, jobType: string): boolean {
-  const intake = jobType === INTAKE_JOB_TYPE;
-  return (workerName ?? "").trim().toLowerCase() === INTAKE_WORKER.toLowerCase() ? intake : !intake;
+  const name = (workerName ?? "").trim().toLowerCase();
+  const owner = workerNameFor(jobType);
+  if (name === INTAKE_WORKER.toLowerCase()) return owner === INTAKE_WORKER;
+  if (name === PAGE_WORKER.toLowerCase()) return owner === PAGE_WORKER;
+  return owner === POSTING_WORKER;
 }

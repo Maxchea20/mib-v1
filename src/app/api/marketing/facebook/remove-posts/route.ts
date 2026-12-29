@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
-import { INTAKE_WORKER } from "@/lib/workerRoles";
+import { PAGE_DELETE_JOB, PAGE_WORKER, POSTING_WORKER_NAMES } from "@/lib/workerRoles";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
 import { pickDeletable, type PostRow } from "@/lib/oldPosts";
 
 /*
-| Sends "delete this old Facebook post" jobs to Woody. Only posts that are 14+ days old, still up
+| Sends "delete this old Facebook post" jobs to Woody (or Patty, for page posts). Only posts that are 14+ days old, still up
 | and have a saved post link are accepted, whatever the browser sent. Each post gets one job; its
 | record is marked "removing" so it cannot be sent twice. Woody marks it removed (or failed).
 */
 
 const MAX_PER_REQUEST = 100;
-const COLUMNS = "id, listing_id, group_url, post_url, status, posted_at";
+const COLUMNS = "id, listing_id, group_url, post_url, status, posted_at, posted_as";
 
 export async function POST(request: Request) {
   const auth = await requireUser();
@@ -46,17 +46,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: "None of those posts can be deleted now (they must be 14+ days old, still up, and have a saved link)." }, { status: 400 });
     }
 
-    const { data: worker, error: workerError } = await supabase
-      .from("desktop_workers")
-      .select("id, worker_name")
-      .eq("status", "online")
-      .neq("worker_name", INTAKE_WORKER)
-      .order("last_seen", { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    // Only whoever made a post can delete it: page posts go to Patty, the rest to Woody.
+    const findWorker = (names: string[]) =>
+      supabase
+        .from("desktop_workers")
+        .select("id, worker_name")
+        .eq("status", "online")
+        .in("worker_name", names)
+        .order("last_seen", { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-    if (workerError) return NextResponse.json({ success: false, error: "Failed to find the posting worker (Woody)." }, { status: 500 });
-    if (!worker) return NextResponse.json({ success: false, error: "Woody (the posting worker) is not online." }, { status: 503 });
+    const needsPatty = allowed.some((p) => p.posted_as === "page");
+    const needsWoody = allowed.some((p) => p.posted_as !== "page");
+    const [woody, patty] = await Promise.all([
+      needsWoody ? findWorker(POSTING_WORKER_NAMES) : null,
+      needsPatty ? findWorker([PAGE_WORKER]) : null,
+    ]);
+
+    if (woody?.error || patty?.error) return NextResponse.json({ success: false, error: "Failed to find the workers." }, { status: 500 });
+    if (needsWoody && !woody?.data) return NextResponse.json({ success: false, error: "Woody (the posting worker) is not online." }, { status: 503 });
+    if (needsPatty && !patty?.data) return NextResponse.json({ success: false, error: "Patty (the page worker) is not online. Untick the page posts, or start her first." }, { status: 503 });
 
     // Claim the posts first so a double click cannot send the same post twice.
     const { data: claimed, error: claimError } = await supabase
@@ -74,8 +84,8 @@ export async function POST(request: Request) {
     }
 
     const jobs = toSend.map((p) => ({
-      worker_id: worker.id,
-      job_type: "facebook_delete_post",
+      worker_id: p.posted_as === "page" ? patty?.data?.id : woody?.data?.id,
+      job_type: p.posted_as === "page" ? PAGE_DELETE_JOB : "facebook_delete_post",
       payload: { post_row_id: p.id, post_url: p.post_url, group_url: p.group_url, listing_id: p.listing_id },
       status: "queued",
     }));
@@ -91,7 +101,7 @@ export async function POST(request: Request) {
       success: true,
       jobCount: created?.length ?? 0,
       skipped: ids.length - toSend.length,
-      message: "Delete jobs sent to Woody. He removes them one at a time, with a pause between.",
+      message: "Delete jobs sent. They are removed one at a time, with a pause between.",
     });
   } catch (error) {
     console.error("Remove old Facebook posts API error:", error);

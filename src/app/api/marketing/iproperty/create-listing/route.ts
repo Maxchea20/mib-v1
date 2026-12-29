@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { INTAKE_WORKER } from "@/lib/workerRoles";
+import { POSTING_WORKER_NAMES } from "@/lib/workerRoles";
 
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       .eq(
         "status",
         "online"
-      ).neq("worker_name", INTAKE_WORKER)
+      ).in("worker_name", POSTING_WORKER_NAMES)
       .order(
         "last_seen",
         {
