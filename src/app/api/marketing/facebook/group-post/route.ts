@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { PAGE_POST_JOB, PAGE_WORKER, POSTING_WORKER_NAMES, postAsFrom } from "@/lib/workerRoles";
 
+import { blockedText, groupKey, isBlocked, sideOwners } from "@/lib/languageRule";
+import { loadPostings } from "@/lib/languageRuleData";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -168,6 +170,37 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | LANGUAGE RULE (see lib/languageRule.ts)
+    |--------------------------------------------------------------------------
+    */
+
+    const [{ postings, error: postingsError }, { data: groupRows, error: groupsError }] = await Promise.all([
+      loadPostings(supabase, listingId),
+      supabase.from("facebook_groups").select("group_url, language"),
+    ]);
+
+    if (postingsError || groupsError) {
+      console.error("Language rule lookup error:", postingsError ?? groupsError);
+      return NextResponse.json(
+        { success: false, error: "Could not check where this listing was already posted, so nothing was sent. Please try again." },
+        { status: 500 }
+      );
+    }
+
+    const poster = asPage ? "page" : "profile";
+    const owners = sideOwners(postings, groupRows ?? [], Date.now());
+    const languages = new Map((groupRows ?? []).map((g) => [groupKey(g.group_url), g.language]));
+    const blocked = groupUrls.filter((url) => isBlocked(owners, poster, languages.get(groupKey(url as string))));
+
+    if (blocked.length > 0) {
+      return NextResponse.json(
+        { success: false, error: `${blockedText(owners, poster)} ${blocked.length} of the ticked groups are blocked. Nothing was sent.` },
+        { status: 409 }
+      );
     }
 
     /*

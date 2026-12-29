@@ -1,6 +1,8 @@
 "use client";
 
 import type { PostAs } from "@/lib/workerRoles";
+import { blockedText, isBlocked, sideOwners, type Posting } from "@/lib/languageRule";
+import { loadPostings } from "@/lib/languageRuleData";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
 import { coverPhotoMap } from "@/lib/photoTemplates";
@@ -40,7 +42,7 @@ export default function MarketingListingSelector({
   const [captionLanguage, setCaptionLanguage] =
     useState<CaptionLang>("en");
 
-  const [selectedGroupIds, setSelectedGroupIds] =
+  const [tickedGroupIds, setSelectedGroupIds] =
     useState<string[]>([]);
 
   const [groupSearch, setGroupSearch] =
@@ -61,6 +63,33 @@ export default function MarketingListingSelector({
 
   // Who posts to the groups: Woody as the profile, or Patty as the page.
   const [postAs, setPostAs] = useState<PostAs>("profile");
+
+  // Where this listing was already posted, for the language rule (see lib/languageRule.ts). The server checks it again.
+  const [postings, setPostings] = useState<{ listingId: number; rows: Posting[]; at: number } | null>(null);
+  const [sentCount, setSentCount] = useState(0);
+
+  useEffect(() => {
+    if (platform !== "group" || selectedId === null) return;
+    let alive = true;
+    loadPostings(supabase, selectedId).then(({ postings: rows, error: loadError }) => {
+      if (alive && !loadError) setPostings({ listingId: selectedId, rows, at: Date.now() });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [platform, selectedId, sentCount]);
+
+  const owners = useMemo(
+    () => (postings && postings.listingId === selectedId ? sideOwners(postings.rows, facebookGroups, postings.at) : {}),
+    [postings, selectedId, facebookGroups]
+  );
+  const ruleText = blockedText(owners, postAs);
+
+  // Ticked groups that this poster may use: a blocked group is never counted, saved or sent.
+  const selectedGroupIds = useMemo(() => {
+    const blocked = new Set(facebookGroups.filter((g) => isBlocked(owners, postAs, g.language)).map((g) => g.id));
+    return tickedGroupIds.filter((id) => !blocked.has(id));
+  }, [tickedGroupIds, facebookGroups, owners, postAs]);
 
   const [scheduledAt, setScheduledAt] =
     useState("");
@@ -728,6 +757,7 @@ export default function MarketingListingSelector({
       if (
         platform === "group"
       ) {
+        setSentCount((n) => n + 1);
         setSuccess(
           postingMode === "schedule"
             ? `✅ ${data.jobCount} Facebook Group post(s) scheduled successfully.`
@@ -1120,6 +1150,30 @@ export default function MarketingListingSelector({
 
               </div>
 
+              <p className="mb-2 text-sm font-medium text-gray-700">Post as</p>
+              <div className="mb-4 flex flex-wrap gap-3" data-testid="post-as">
+                {([["profile", "My profile (Woody)"], ["page", "Maxchea Property page (Patty)"]] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={postAs === value}
+                    onClick={() => setPostAs(value)}
+                    disabled={posting}
+                    className={`px-4 py-2 rounded-lg border text-sm font-medium ${postAs === value ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700"}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {postAs === "page" && (
+                <p className="mb-4 text-xs text-gray-500">Only pick groups the page has joined. Patty stops at 10 posts a day.</p>
+              )}
+              {ruleText && (
+                <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800" data-testid="language-rule">
+                  🚫 {ruleText}
+                </p>
+              )}
+
               {/* SEARCH */}
 
               <input
@@ -1330,6 +1384,8 @@ export default function MarketingListingSelector({
                   filteredGroups.map(
                     (group) => {
 
+                      const blocked = isBlocked(owners, postAs, group.language);
+
                       const checked =
                         selectedGroupIds.includes(
                           group.id
@@ -1340,7 +1396,7 @@ export default function MarketingListingSelector({
                           key={
                             group.id
                           }
-                          className={`flex w-full items-center gap-3 px-4 py-3 border-b last:border-b-0 cursor-pointer hover:bg-blue-50 ${
+                          className={`flex w-full items-center gap-3 px-4 py-3 border-b last:border-b-0 ${blocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-blue-50"} ${
                             checked
                               ? "bg-blue-50"
                               : ""
@@ -1358,7 +1414,8 @@ export default function MarketingListingSelector({
                               )
                             }
                             disabled={
-                              posting
+                              posting ||
+                              blocked
                             }
                             className="w-5 h-5 shrink-0"
                           />
@@ -1370,6 +1427,7 @@ export default function MarketingListingSelector({
                             </p>
 
                             <p className="text-xs text-gray-400 mt-0.5">
+                              {blocked ? "🚫 Blocked • " : ""}
                               {languageLabel(group.language)}{" "}
                               •{" "}
                               {group.region
@@ -1621,24 +1679,9 @@ export default function MarketingListingSelector({
                     Facebook Group Posting
                   </h3>
 
-                  <p className="mb-2 text-sm font-medium text-gray-700">Post as</p>
-                  <div className="mb-4 flex flex-wrap gap-3" data-testid="post-as">
-                    {([["profile", "My profile (Woody)"], ["page", "Maxchea Property page (Patty)"]] as const).map(([value, label]) => (
-                      <button
-                        key={value}
-                        type="button"
-                        aria-pressed={postAs === value}
-                        onClick={() => setPostAs(value)}
-                        disabled={posting}
-                        className={`px-4 py-2 rounded-lg border text-sm font-medium ${postAs === value ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700"}`}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                  {postAs === "page" && (
-                    <p className="mb-4 text-xs text-gray-500">Only pick groups the page has joined. Patty stops at 10 posts a day.</p>
-                  )}
+                  <p className="mb-4 text-sm text-gray-700">
+                    Posting as <b>{postAs === "page" ? "Maxchea Property page (Patty)" : "my profile (Woody)"}</b>. Change it above the group list.
+                  </p>
 
                   <div className="flex gap-3 mb-4">
 
