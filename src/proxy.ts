@@ -85,8 +85,7 @@ export async function proxy(request: NextRequest) {
   }
   const isPublicPath = PUBLIC_PATHS.some((p) => path.startsWith(p));
 
-  // Meta's WhatsApp webhook has no login; the route checks Meta's signature itself.
-  if (isPublicPath || path === "/api/whatsapp/webhook") {
+  if (isPublicPath) {
     return NextResponse.next({ request });
   }
 
