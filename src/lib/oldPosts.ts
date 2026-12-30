@@ -12,6 +12,8 @@
 */
 
 export const OLD_AFTER_DAYS = 14;
+/** The most posts one press of Delete may send. */
+export const MAX_DELETE_AT_ONCE = 100;
 const DAY_MS = 86_400_000;
 
 export type PostRow = {
@@ -68,6 +70,24 @@ export function summarize(posts: PostRow[], now: number, days = OLD_AFTER_DAYS):
 /** Oldest first: the posts that have been up longest are offered at the top. */
 export const sortDue = (posts: PostRow[]): PostRow[] =>
   [...posts].sort((a, b) => Date.parse(a.posted_at) - Date.parse(b.posted_at));
+
+/** "Select all" ticks the first ones in the list (the oldest), never more than one Delete may send. */
+export const firstBatch = (rows: Pick<PostRow, "id">[], max = MAX_DELETE_AT_ONCE): number[] => rows.slice(0, max).map((p) => p.id);
+
+/** Reads every row, a page at a time: the database returns at most 1,000 per request. Stops at the first error. */
+export async function readAll<T, E>(
+  page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: E | null }>,
+  size = 1000
+): Promise<{ data: T[]; error: E | null }> {
+  const data: T[] = [];
+  for (;;) {
+    const res = await page(data.length, data.length + size - 1);
+    if (res.error) return { data, error: res.error };
+    const rows = res.data ?? [];
+    data.push(...rows);
+    if (rows.length < size) return { data, error: null };
+  }
+}
 
 /** Only ids that are due and not repeated: what the delete route is willing to send. */
 export function pickDeletable(posts: PostRow[], ids: number[], now: number, days = OLD_AFTER_DAYS): PostRow[] {

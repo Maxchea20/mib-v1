@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { PAGE_DELETE_JOB, PAGE_WORKER, POSTING_WORKER_NAMES } from "@/lib/workerRoles";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
-import { pickDeletable, type PostRow } from "@/lib/oldPosts";
+import { MAX_DELETE_AT_ONCE, pickDeletable, type PostRow } from "@/lib/oldPosts";
 
 /*
 | Sends "delete this old Facebook post" jobs to Woody (or Patty, for page posts). Only posts that are 14+ days old, still up
@@ -11,7 +11,6 @@ import { pickDeletable, type PostRow } from "@/lib/oldPosts";
 | then marks it removed, kept or failed.
 */
 
-const MAX_PER_REQUEST = 100;
 const COLUMNS = "id, listing_id, group_url, post_url, status, posted_at, posted_as, error";
 
 export async function POST(request: Request) {
@@ -29,8 +28,8 @@ export async function POST(request: Request) {
     if (ids.length === 0) {
       return NextResponse.json({ success: false, error: "Tick at least one post." }, { status: 400 });
     }
-    if (ids.length > MAX_PER_REQUEST) {
-      return NextResponse.json({ success: false, error: `Delete at most ${MAX_PER_REQUEST} posts at a time.` }, { status: 400 });
+    if (ids.length > MAX_DELETE_AT_ONCE) {
+      return NextResponse.json({ success: false, error: `Delete at most ${MAX_DELETE_AT_ONCE} posts at a time.` }, { status: 400 });
     }
 
     const { data: rows, error: readError } = await supabase.from("facebook_posts").select(COLUMNS).in("id", ids);

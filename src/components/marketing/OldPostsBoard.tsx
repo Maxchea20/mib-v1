@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ageDays, OLD_AFTER_DAYS, type PostRow, type Summary } from "@/lib/oldPosts";
+import { ageDays, firstBatch, MAX_DELETE_AT_ONCE, OLD_AFTER_DAYS, type PostRow, type Summary } from "@/lib/oldPosts";
 
 /*
 | The list of Facebook group posts that are 14+ days old. You tick the ones to remove (or Select
-| all), press Delete, confirm, and one delete job per post goes to Woody. Nothing is deleted from here directly.
+| all, which takes the oldest 100: one press of Delete sends at most that many), press Delete, confirm, and one delete job per post goes to Woody. Nothing is deleted from here directly.
 */
 
 export type ListingTitle = { id: number; title: string | null };
@@ -39,11 +39,13 @@ export default function OldPostsBoard({
     setPicked((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
-      else next.add(id);
+      else if (next.size < MAX_DELETE_AT_ONCE) next.add(id);
       return next;
     });
 
-  const allPicked = rows.length > 0 && rows.every((p) => picked.has(p.id));
+  const batch = firstBatch(rows);
+  const allPicked = batch.length > 0 && batch.every((id) => picked.has(id));
+  const full = picked.size >= MAX_DELETE_AT_ONCE;
 
   async function send() {
     const ids = rows.filter((p) => picked.has(p.id)).map((p) => p.id);
@@ -100,8 +102,8 @@ export default function OldPostsBoard({
         <>
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map((p) => p.id)))} />
-              Select all ({rows.length})
+              <input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(batch))} />
+              {rows.length > batch.length ? `Select the oldest ${batch.length}` : `Select all (${rows.length})`}
             </label>
             <button
               type="button"
@@ -111,6 +113,9 @@ export default function OldPostsBoard({
             >
               {busy ? "Sending..." : `Delete selected (${picked.size})`}
             </button>
+            {rows.length > batch.length && (
+              <span className="text-sm text-slate-600">Up to {MAX_DELETE_AT_ONCE} at a time. {rows.length} are ready in total.</span>
+            )}
           </div>
 
           <ul className="mt-3 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
@@ -119,7 +124,7 @@ export default function OldPostsBoard({
               const group = groupName.get(p.group_url) || shortUrl(p.group_url);
               return (
                 <li key={p.id} className="flex items-start gap-3 p-3">
-                  <input type="checkbox" className="mt-1" checked={picked.has(p.id)} onChange={() => toggle(p.id)} aria-label="Select post" />
+                  <input type="checkbox" className="mt-1" checked={picked.has(p.id)} disabled={full && !picked.has(p.id)} onChange={() => toggle(p.id)} aria-label="Select post" />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{title || (p.listing_id !== null ? `Listing #${p.listing_id}` : "Unknown listing")}</div>
                     <div className="truncate text-sm text-slate-600">{group}</div>

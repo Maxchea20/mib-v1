@@ -8,7 +8,7 @@ import MatchedListings from "@/components/dashboard/MatchedListings";
 import Card, { CardHeader } from "@/components/ui/Card";
 import YearPlanCard from "@/components/dashboard/YearPlanCard";
 import { myMonth } from "@/lib/yearPlan";
-import { summarize, type PostRow } from "@/lib/oldPosts";
+import { readAll, summarize, type PostRow } from "@/lib/oldPosts";
 import { LIVE_STATUSES } from "@/lib/shareKit";
 import { formatMoney, getClaimed, getGross } from "@/lib/sales";
 
@@ -51,7 +51,9 @@ export default async function DashboardPage() {
       .from("desktop_jobs")
       .select("*", { count: "exact", head: true })
       .in("status", ["pending", "queued", "scheduled", "waiting", "new", "running", "processing", "claimed", "in_progress", "started"]),
-    supabase.from("facebook_posts").select("id,listing_id,group_url,post_url,status,posted_at,error"),
+    readAll((from, to) =>
+      supabase.from("facebook_posts").select("id,listing_id,group_url,post_url,status,posted_at,error").order("id").range(from, to)
+    ),
     supabase.from("properties").select("id,title,status,is_public,translated_at,created_at,price,category,purpose,area,city,property_type,property_sub_type,land_type,property_photos(id)"),
     supabase.from("deals").select("*").eq("year", CURRENT_YEAR),
   ]);

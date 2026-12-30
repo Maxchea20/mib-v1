@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 
 import { createClient } from "@/lib/supabase/server";
 import OldPostsBoard, { type ListingTitle } from "@/components/marketing/OldPostsBoard";
-import { sortDue, summarize, isDue, type PostRow } from "@/lib/oldPosts";
+import { readAll, sortDue, summarize, isDue, type PostRow } from "@/lib/oldPosts";
 
 /*
 | MIB > Old Facebook posts. Posts Woody made to Facebook groups 14+ days ago, so you can tick
@@ -18,7 +18,9 @@ export default async function OldPostsPage() {
   const now = nowMs();
 
   const [{ data: posts, error }, { data: groups }] = await Promise.all([
-    supabase.from("facebook_posts").select(COLUMNS).neq("status", "removed").order("posted_at", { ascending: true }).limit(2000),
+    readAll((from, to) =>
+      supabase.from("facebook_posts").select(COLUMNS).neq("status", "removed").order("posted_at", { ascending: true }).order("id").range(from, to)
+    ),
     supabase.from("facebook_groups").select("group_url, name"),
   ]);
 

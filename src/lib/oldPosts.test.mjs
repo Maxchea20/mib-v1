@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageDays, isDue, isKept, isPostLink, summarize, sortDue, pickDeletable } from "./oldPosts.ts";
+import { ageDays, isDue, isKept, isPostLink, summarize, sortDue, pickDeletable, firstBatch, readAll, MAX_DELETE_AT_ONCE } from "./oldPosts.ts";
 
 const NOW = Date.parse("2026-12-20T00:00:00Z");
 const day = (n) => new Date(NOW - n * 86_400_000).toISOString();
@@ -10,6 +10,23 @@ test("only real group post links count", () => {
   assert.ok(isPostLink("https://www.facebook.com/groups/1/posts/22/"));
   assert.ok(isPostLink("https://www.facebook.com/groups/ipoh/permalink/22/"));
   for (const bad of ["https://www.facebook.com/groups/1/", "https://www.facebook.com/me/posts/1", "", null]) assert.equal(isPostLink(bad), false);
+});
+
+test("select all takes the first 100, or all of a shorter list", () => {
+  const rows = Array.from({ length: 637 }, (_, i) => P(i + 1));
+  assert.equal(MAX_DELETE_AT_ONCE, 100);
+  assert.deepEqual(firstBatch(rows), rows.slice(0, 100).map((p) => p.id));
+  assert.equal(firstBatch(rows.slice(0, 7)).length, 7);
+  assert.deepEqual(firstBatch([]), []);
+});
+
+test("every post is read, past the 1,000 the database gives at once", async () => {
+  const from = (all) => async (a, b) => ({ data: all.slice(a, b + 1), error: null });
+  for (const n of [0, 999, 1000, 2750]) {
+    const all = Array.from({ length: n }, (_, i) => i);
+    assert.deepEqual((await readAll(from(all))).data, all);
+  }
+  assert.equal((await readAll(async () => ({ data: null, error: "x" }))).error, "x");
 });
 
 test("a post is due at 14 days, not before", () => {
