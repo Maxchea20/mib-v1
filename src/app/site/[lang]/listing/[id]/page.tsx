@@ -24,6 +24,7 @@ import {
   whatsappUrl,
 } from "@/site/format";
 import { basePath, t } from "@/site/i18n";
+import { listingSeoDescription, listingSeoTitle, withBrand } from "@/site/listingSeo";
 
 type Props = { params: Promise<{ lang: string; id: string }> };
 
@@ -53,17 +54,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const price = formatPrice(listing, lang);
   const place = locationLine(listing);
   const title = `${listing.title ?? "Property"}${place ? `, ${place}` : ""}`;
-  const description =
-    (listing.headline || listing.description || `${listing.title} ${price}`)
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 200);
+  const description = listingSeoDescription(found.listing, lang);
   const image = sortPhotos(listing, photos)[0]?.image_url ?? undefined;
   const alt = alternatesFor(lang, `/listing/${listing.id}`);
   const url = alt.canonical;
 
   return {
-    title,
+    // For Google. The shared link (Facebook, WhatsApp) keeps the listing's own title and price.
+    title: { absolute: withBrand(listingSeoTitle(found.listing, lang)) },
     description,
     alternates: alt,
     openGraph: {

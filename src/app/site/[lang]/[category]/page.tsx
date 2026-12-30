@@ -6,6 +6,7 @@ import SearchBox from "@/components/site/SearchBox";
 import { BRAND } from "@/site/brand";
 import { categoryFromSlug, groupLabel, groupsOf } from "@/site/categories";
 import { requireLang } from "@/site/context";
+import { CATEGORY_SEO, withBrand } from "@/site/listingSeo";
 import { alternatesFor, OG_LOCALE } from "@/site/seo";
 import { breadcrumbSchema, safeJson } from "@/site/schema";
 import { isDetailed, parseCriteria, searchHref, searchListings } from "@/site/search";
@@ -36,13 +37,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   if (!cat) return { title: "Not found", robots: { index: false, follow: false } };
 
   const lang = requireLang(rawLang);
-  const title = fill(t(lang).categoryPage, { category: label(cat.category, lang) });
+  const { title, description } = CATEGORY_SEO[cat.slug][lang];
 
   return {
-    title,
-    description: `${title}. ${BRAND.tagline}`,
+    title: { absolute: withBrand(title) },
+    description,
     alternates: alternatesFor(lang, `/${cat.slug}`),
-    openGraph: { title: `${title} | ${BRAND.name}`, url: alternatesFor(lang, `/${cat.slug}`).canonical, siteName: BRAND.name,
+    openGraph: { title: `${title} | ${BRAND.name}`, description, url: alternatesFor(lang, `/${cat.slug}`).canonical, siteName: BRAND.name,
       locale: OG_LOCALE[lang], type: "website", images: [{ url: BRAND.ogImage, width: 1200, height: 630 }] },
   };
 }
