@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { POSTING_WORKER_NAMES } from "@/lib/workerRoles";
+import { INTAKE_WORKER, IPROPERTY_JOB } from "@/lib/workerRoles";
 
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       .eq(
         "status",
         "online"
-      ).in("worker_name", POSTING_WORKER_NAMES)
+      ).eq("worker_name", INTAKE_WORKER)
       .order(
         "last_seen",
         {
@@ -82,7 +82,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            "Failed to find the posting worker (Woody).",
+            "Failed to find Becky (the iProperty worker).",
         },
         { status: 500 }
       );
@@ -93,7 +93,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            "Woody (the posting worker) is not online.",
+            "Becky (the iProperty worker) is not online. Open MIB Desktop on your PC first.",
         },
         { status: 503 }
       );
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
         worker.id,
 
       job_type:
-        "iproperty_create_listing",
+        IPROPERTY_JOB,
 
       payload: {
         listing_id:

@@ -5,9 +5,9 @@
 |
 | Each MIB Desktop worker has a name and only its own kind of jobs:
 |
-|   Woody   the posting worker: Facebook groups AS THE PROFILE, iProperty, Google Business, property videos
+|   Woody   the posting worker: Facebook groups AS THE PROFILE, Google Business, property videos
 |   Patty   the page worker: Facebook groups AS THE PAGE, and nothing else
-|   Becky   the intake worker: reads Facebook links from co-broke agents into draft listings
+|   Becky   the intake worker: reads Facebook links from co-broke agents into draft listings, and posts to iProperty
 |
 | A job is only ever sent to the worker that handles its type. A worker with any other name
 | (an older copy of the worker called "MIB Desktop", say) is treated like Woody.
@@ -19,6 +19,9 @@
 export const POSTING_WORKER = "Woody";
 export const INTAKE_WORKER = "Becky";
 export const INTAKE_JOB_TYPE = "listing_intake";
+export const IPROPERTY_JOB = "iproperty_create_listing";
+/** Everything Becky does. */
+export const BECKY_JOB_TYPES: string[] = [INTAKE_JOB_TYPE, IPROPERTY_JOB];
 export const PAGE_WORKER = "Patty";
 export const PAGE_POST_JOB = "facebook_page_group_post";
 export const PAGE_DELETE_JOB = "facebook_page_delete_post";
@@ -33,7 +36,7 @@ export const postAsFrom = (value: unknown): PostAs => (value === "page" ? "page"
 
 /** The worker that must handle this kind of job. */
 export const workerNameFor = (jobType: string): string =>
-  jobType === INTAKE_JOB_TYPE ? INTAKE_WORKER : PAGE_JOB_TYPES.includes(jobType) ? PAGE_WORKER : POSTING_WORKER;
+  BECKY_JOB_TYPES.includes(jobType) ? INTAKE_WORKER : PAGE_JOB_TYPES.includes(jobType) ? PAGE_WORKER : POSTING_WORKER;
 
 /** Can the worker with this name run this kind of job? */
 export function workerCanRun(workerName: string | null | undefined, jobType: string): boolean {

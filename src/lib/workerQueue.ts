@@ -161,8 +161,8 @@ export function workerSummary(state: WorkerState, counts: Counts, now: number): 
 
 /** The workers the page always shows, even before one has ever started. */
 export const WORKER_PANELS = [
-  { name: "Woody", role: "Posts to Facebook groups as your profile, and to iProperty and Google Business, and makes property videos." },
-  { name: "Becky", role: "Reads Facebook links from co-broke agents into draft listings." },
+  { name: "Woody", role: "Posts to Facebook groups as your profile and to Google Business, and makes property videos." },
+  { name: "Becky", role: "Reads Facebook links from co-broke agents into draft listings, and posts to iProperty." },
   { name: "Patty", role: "Posts to Facebook groups as your page, Maxchea Property." },
 ] as const;
 

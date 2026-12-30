@@ -1166,7 +1166,7 @@ export default function MarketingListingSelector({
                 ))}
               </div>
               {postAs === "page" && (
-                <p className="mb-4 text-xs text-gray-500">Only pick groups the page has joined. Patty stops at 10 posts a day.</p>
+                <p className="mb-4 text-xs text-gray-500">Only pick groups the page has joined.</p>
               )}
               {ruleText && (
                 <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800" data-testid="language-rule">

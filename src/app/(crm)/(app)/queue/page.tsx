@@ -33,7 +33,7 @@ export default async function QueuePage() {
       <SectionNav tabs={WORKERS_TABS} label="Workers" />
       <h1 className="text-3xl font-bold">Worker queue</h1>
       <p className="mt-2 text-slate-600">
-        What your three workers on your PC have been asked to do. Woody posts to iProperty, Facebook groups (as your profile) and Google Business; Patty posts to Facebook groups as your page; Becky reads listing
+        What your three workers on your PC have been asked to do. Woody posts to Facebook groups (as your profile) and Google Business; Patty posts to Facebook groups as your page; Becky posts to iProperty and reads listing
         intake links. Each does one job at a time, and this page refreshes by itself. You can cancel a waiting job or delete a finished one.
       </p>
       <QueueBoard

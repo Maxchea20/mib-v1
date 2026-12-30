@@ -2,11 +2,13 @@
 
 import {
   useEffect,
+  useMemo,
   useState,
 } from "react";
 
 import MarketingListingSelector from "@/components/marketing/MarketingListingSelector";
 import GoogleBusinessMarketing from "@/components/marketing/GoogleBusinessMarketing";
+import WorkCalendar from "@/components/marketing/WorkCalendar";
 
 type FacebookGroup = {
   id: string;
@@ -187,14 +189,23 @@ export default function MarketingTabs({
 }: Props & { initialListingId?: number | null }) {
   const [activeTab, setActiveTab] =
     useState<
-      "facebook" | "iproperty" | "google"
+      "facebook" | "iproperty" | "google" | "calendar"
     >("facebook");
+
+  // Title and photo of each listing, for the calendar.
+  const calendarTitles = useMemo(
+    () =>
+      Object.fromEntries(
+        listings.map((l) => [l.id, { title: l.title ?? "", photo: getListingThumbnail(l) }])
+      ),
+    [listings]
+  );
 
   return (
     <div>
       {/* MARKETING TABS */}
 
-      <div className="flex gap-2 mb-6 border-b">
+      <div className="flex gap-2 mb-6 border-b overflow-x-auto">
         <button
           type="button"
           onClick={() =>
@@ -242,7 +253,29 @@ export default function MarketingTabs({
         >
           Google Business
         </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            setActiveTab(
+              "calendar"
+            )
+          }
+          className={`px-5 py-3 text-sm font-semibold border-b-2 transition ${
+            activeTab === "calendar"
+              ? "border-blue-600 text-blue-600"
+              : "border-transparent text-gray-500 hover:text-gray-800"
+          }`}
+        >
+          Calendar
+        </button>
       </div>
+
+      {/* CALENDAR: the month of work for Woody, Patty and Becky */}
+
+      {activeTab === "calendar" && (
+        <WorkCalendar titles={calendarTitles} />
+      )}
 
       {/* FACEBOOK */}
 
