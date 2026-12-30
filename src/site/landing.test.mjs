@@ -65,7 +65,7 @@ test("every landing page has text in all three languages", () => {
   for (const c of LANDINGS) for (const lang of ["en", "ms", "zh"]) {
     const t = landingText(c.slug, lang);
     for (const k of ["nav", "h1", "metaTitle", "metaDesc", "intro"]) assert.ok(t[k].length > 5, `${c.slug} ${lang} ${k}`);
-    assert.equal(t.faq.length, 3);
+    assert.equal(t.faq.length, c.slug === "land-for-sale-perak" ? 7 : 3);
     assert.ok(t.metaDesc.length <= 200, `${c.slug} ${lang} description too long (${t.metaDesc.length})`);
   }
   assert.equal(landingFromSlug("nope"), null);
@@ -89,4 +89,24 @@ test("the two land pages carry a general guide in all three languages, the other
   assert.ok(landingText("land-for-sale-perak", "en").h1.includes("Ipoh"));
   assert.ok(landingText("land-for-sale-perak", "ms").h1.includes("Ipoh"));
   assert.ok(landingText("land-for-sale-perak", "zh").h1.includes("怡保"));
+});
+
+test("land by type: biggest group first, lowest price first", async () => {
+  const { landByType } = await import("./landing.ts");
+  const land = (id, land_type, price) => L({ id, category: "Land", land_type, price });
+  const g = landByType([land(1, "Industrial Land", 9), land(2, "Residential Land", 5), land(3, "Residential Land", 2), land(4, null, 1)]);
+  assert.deepEqual(g.map((x) => [x.type, x.listings.map((l) => l.id)]), [["Residential Land", [3, 2]], ["Industrial Land", [1]], ["Land", [4]]]);
+});
+
+test("a land size saved without its unit is shown as acres only when the listing says so", async () => {
+  const { landSizeText } = await import("./format.ts");
+  const size = (land_size, title, lang, description = null) => landSizeText({ land_size, title, description }, lang);
+  assert.equal(size("25.5", "GOPENG | 25.5 ACRES INDUSTRIAL LAND", "en"), "25.5 acres");
+  assert.equal(size("148.8", "Gopeng", "ms", "148.8-acre leasehold land"), "148.8 ekar");
+  assert.equal(size("148.8", "务边", "zh", "148.8英亩农业用地"), "148.8 英亩");
+  assert.equal(size("25.5", "Gopeng", "en"), null);                 // unit unknown: say nothing
+  assert.equal(size("25.5", "Gopeng", "en", "125.5 acres"), null);
+  assert.equal(size("3413", "Buntong", "en"), "3,413 sqft");
+  assert.equal(size("1.2 acres", "X", "en"), "1.2 acres");
+  assert.equal(size(null, "X", "en"), null);
 });

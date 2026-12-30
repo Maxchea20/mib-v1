@@ -83,6 +83,23 @@ export function unitsIn(value: string, lang: Lang): string {
     .replace(/\bacres?\b/gi, u.acre);
 }
 
+/**
+ * The land size to show. A few listings have only "25.5" saved, meaning acres. When the title or description
+ * says "25.5 acres" it is shown as acres; a bare number this small is never shown as sqft.
+ */
+export function landSizeText(
+  listing: Pick<PublicListing, "land_size" | "title" | "description">,
+  lang: Lang = "en"
+): string | null {
+  const v = (listing.land_size ?? "").trim();
+  const n = Number(v);
+  if (!/^\d+(\.\d+)?$/.test(v) || n >= 400) return sizeText(v, lang);
+  const words = `${listing.title ?? ""} ${listing.description ?? ""}`;
+  // "ekar" and "英亩" because the title and description may already be in the visitor's language.
+  const acres = [...words.matchAll(/(\d+(?:\.\d+)?)[\s-]*(?:acres?|ekar|英亩)/gi)].some((m) => Number(m[1]) === n);
+  return acres ? unitsIn(`${n} ${n === 1 ? "acre" : "acres"}`, lang) : null;
+}
+
 /** "21700" -> "21,700 sqft" (kps / 平方英尺 in BM / Chinese). Text that already has a unit keeps it, translated. */
 export function sizeText(value: string | null | undefined, lang: Lang = "en"): string | null {
   const v = (value ?? "").trim();

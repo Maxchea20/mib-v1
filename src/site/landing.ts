@@ -85,6 +85,18 @@ export function matchesLanding(l: PublicListing, c: LandingConfig): boolean {
   return true;
 }
 
+/** Land listings by land type: the biggest group first, the lowest price first inside each. */
+export function landByType(listings: PublicListing[]): { type: string; listings: PublicListing[] }[] {
+  const groups = new Map<string, PublicListing[]>();
+  for (const l of listings) {
+    const type = (l.land_type ?? "").trim() || "Land";
+    groups.set(type, [...(groups.get(type) ?? []), l]);
+  }
+  return [...groups.entries()]
+    .map(([type, found]) => ({ type, listings: found.sort((a, b) => (a.price ?? Infinity) - (b.price ?? Infinity)) }))
+    .sort((a, b) => b.listings.length - a.listings.length || a.type.localeCompare(b.type));
+}
+
 /** Areas that have matching listings, most listings first. */
 export function areasOf(listings: PublicListing[]): string[] {
   const counts = new Map<string, number>();

@@ -29,6 +29,7 @@ export type LandingCommon = {
   ctaBody: string;
   ctaButton: string;
   waMessage: string; // {page}
+  typesTitle: string; // land page: the listings as a short list, by type
   toolLoan: string;
   toolCosts: string;
   toolLegal: string;
@@ -50,6 +51,7 @@ const common: Record<Lang, LandingCommon> = {
     ctaBody: "Tell Max your budget, preferred area and purpose. You will get a direct reply on WhatsApp.",
     ctaButton: "Chat with Max on WhatsApp",
     waMessage: "Hi Max, I am looking at: {page}. Can you help me?",
+    typesTitle: "Land for sale by type",
     toolLoan: "Housing loan calculator",
     toolCosts: "Total purchase cost calculator",
     toolLegal: "Legal fees and stamp duty calculator",
@@ -69,6 +71,7 @@ const common: Record<Lang, LandingCommon> = {
     ctaBody: "Beritahu Max bajet, kawasan pilihan dan tujuan anda. Anda akan mendapat jawapan terus di WhatsApp.",
     ctaButton: "Berbual dengan Max di WhatsApp",
     waMessage: "Hai Max, saya sedang mencari: {page}. Boleh bantu saya?",
+    typesTitle: "Tanah dijual mengikut jenis",
     toolLoan: "Kalkulator pinjaman perumahan",
     toolCosts: "Kalkulator jumlah kos pembelian",
     toolLegal: "Kalkulator yuran guaman dan duti setem",
@@ -88,6 +91,7 @@ const common: Record<Lang, LandingCommon> = {
     ctaBody: "告诉 Max 您的预算、心仪区域和用途，您将在 WhatsApp 上直接得到回复。",
     ctaButton: "在 WhatsApp 上联系 Max",
     waMessage: "你好 Max，我正在寻找：{page}。可以帮我吗？",
+    typesTitle: "按类型查看土地",
     toolLoan: "房贷计算器",
     toolCosts: "购房总成本计算器",
     toolLegal: "律师费及印花税计算器",
@@ -254,36 +258,48 @@ const TEXT: Record<string, Record<Lang, LandingText>> = {
     en: {
       nav: "Land for sale in Ipoh and Perak",
       h1: "Land for sale in Ipoh and Perak",
-      metaTitle: "Land for sale in Ipoh and Perak",
-      metaDesc: "Land for sale in Ipoh and Perak: residential, commercial, industrial and agricultural. Chat directly with Max, a registered estate negotiator (REN 31953).",
-      intro: "Land for sale in Ipoh and across Perak, including residential, commercial, industrial and agricultural land. Each listing shows the size, area and asking price. Ask Max about the title, tenure and what the land can be used for.",
+      metaTitle: "Land for Sale in Ipoh & Perak: House, Industrial & Farm",
+      metaDesc: "Land for sale in Ipoh and Perak: bungalow plots, industrial land and agricultural land. See price, size, tenure and photos, then WhatsApp Max (REN 31953).",
+      intro: "Looking for land in Ipoh or elsewhere in Perak? Here you will find land to build a house on, industrial land for a factory or warehouse, and agricultural land. Each listing shows the asking price, size and place. Below the listings there is a guide on what to check before you buy. Ask Max about the title, the tenure and what the land can be used for.",
       faq: [
         { q: "What should I check before buying land?", a: "Check the title and tenure, the category of land use, road access, utilities and any conditions or restrictions. A lawyer can confirm the title before you commit." },
         { q: "Can I build on any land?", a: "No. What you can build depends on the land's category and approvals. Always confirm with the local authority before buying." },
+        { q: "Can I build a house or factory on agricultural land?", a: "Not straight away. The land use normally has to be changed first, and that needs approval from the state and the local council. Ask about the cost and the time before you commit." },
+        { q: "What is MB consent?", a: "Some titles, often leasehold ones, can only be transferred with the consent of the State Authority. In Perak people call this Menteri Besar (MB) consent. It adds time to the sale, so check the title early." },
+        { q: "Can anyone buy Malay Reserve land?", a: "No. Malay Reserve land can generally be owned only by Malays. Foreign buyers also need state approval to buy land in Malaysia. A lawyer can confirm this from the title." },
+        { q: "How big is one acre?", a: "One acre is 43,560 square feet, or about 0.4 hectare." },
         { q: "How much are the legal fees and stamp duty?", a: "They depend on the price and any loan. The legal fees and stamp duty calculator below gives an estimate." },
       ],
     },
     ms: {
       nav: "Tanah dijual di Ipoh dan Perak",
       h1: "Tanah dijual di Ipoh dan Perak",
-      metaTitle: "Tanah dijual di Ipoh dan Perak",
-      metaDesc: "Tanah dijual di Ipoh dan Perak: kediaman, komersial, perindustrian dan pertanian. Berbual terus dengan Max, ejen harta tanah berdaftar (REN 31953).",
-      intro: "Tanah dijual di Ipoh dan seluruh Perak, termasuk tanah kediaman, komersial, perindustrian dan pertanian. Setiap senarai menunjukkan saiz, kawasan dan harga. Tanya Max tentang hak milik, pegangan dan kegunaan tanah.",
+      metaTitle: "Tanah Dijual di Ipoh & Perak: Rumah, Industri, Pertanian",
+      metaDesc: "Tanah dijual di Ipoh dan Perak: tanah banglo, perindustrian dan pertanian. Lihat harga, saiz, pegangan dan gambar, kemudian WhatsApp Max (REN 31953).",
+      intro: "Mencari tanah di Ipoh atau tempat lain di Perak? Di sini ada tanah untuk membina rumah, tanah perindustrian untuk kilang atau gudang, dan tanah pertanian. Setiap senarai menunjukkan harga, saiz dan lokasi. Di bawah senarai ada panduan tentang perkara yang perlu disemak sebelum membeli. Tanya Max tentang hak milik, pegangan dan kegunaan tanah.",
       faq: [
         { q: "Apa yang perlu disemak sebelum membeli tanah?", a: "Semak hak milik dan pegangan, kategori kegunaan tanah, akses jalan, utiliti dan sebarang syarat atau sekatan. Peguam boleh mengesahkan hak milik sebelum anda berkomitmen." },
         { q: "Bolehkah saya membina di atas sebarang tanah?", a: "Tidak. Apa yang boleh dibina bergantung pada kategori dan kelulusan tanah. Sentiasa sahkan dengan pihak berkuasa tempatan sebelum membeli." },
+        { q: "Bolehkah saya membina rumah atau kilang di atas tanah pertanian?", a: "Tidak terus boleh. Kegunaan tanah biasanya perlu ditukar dahulu, dan itu memerlukan kelulusan negeri serta pihak berkuasa tempatan. Tanya tentang kos dan tempoh sebelum anda berkomitmen." },
+        { q: "Apakah kebenaran MB?", a: "Sesetengah hak milik, selalunya pajakan, hanya boleh dipindah milik dengan kebenaran Pihak Berkuasa Negeri. Di Perak ia dipanggil kebenaran Menteri Besar (MB). Ia menambah tempoh jual beli, jadi semak hak milik lebih awal." },
+        { q: "Bolehkah sesiapa sahaja membeli tanah Rizab Melayu?", a: "Tidak. Tanah Rizab Melayu secara umumnya hanya boleh dimiliki oleh orang Melayu. Pembeli warga asing juga memerlukan kelulusan negeri untuk membeli tanah di Malaysia. Peguam boleh mengesahkannya melalui hak milik." },
+        { q: "Berapakah keluasan satu ekar?", a: "Satu ekar ialah 43,560 kaki persegi, atau kira-kira 0.4 hektar." },
         { q: "Berapakah yuran guaman dan duti setem?", a: "Ia bergantung pada harga dan sebarang pinjaman. Kalkulator yuran guaman dan duti setem di bawah memberi anggaran." },
       ],
     },
     zh: {
       nav: "怡保及霹雳土地出售",
       h1: "怡保及霹雳土地出售",
-      metaTitle: "怡保及霹雳土地出售",
-      metaDesc: "怡保及霹雳土地出售：住宅、商业、工业和农业用地。直接联系注册房地产经纪 Max (REN 31953)。",
-      intro: "怡保及霹雳各地的土地出售，包括住宅、商业、工业和农业用地。每个房源都列明面积、区域和售价。关于地契、年限和土地用途，可向 Max 查询。",
+      metaTitle: "怡保及霹雳土地出售：住宅、工业与农业用地",
+      metaDesc: "怡保及霹雳土地出售：洋房地、工业用地和农业用地。查看价格、面积、地契年限和照片，WhatsApp 联系 Max (REN 31953)。",
+      intro: "想在怡保或霹雳其他地区买地？这里有可以建房的住宅用地、适合建工厂或仓库的工业用地，以及农业用地。每个房源都列明售价、面积和地点。房源下方有购地前的检查指南。关于地契、年限和土地用途，可向 Max 查询。",
       faq: [
         { q: "购买土地前应该检查什么？", a: "请检查地契和年限、土地用途类别、道路出入、公用设施以及任何条件或限制。您可以在做决定前请律师确认地契。" },
         { q: "任何土地都可以建房吗？", a: "不可以。能建什么取决于土地类别和批准。购买前务必向地方政府确认。" },
+        { q: "农业用地可以建房子或工厂吗？", a: "不能马上建。通常需要先更改土地用途，并获得州政府和地方政府批准。做决定前，请先问清楚费用和所需时间。" },
+        { q: "什么是 MB 批准？", a: "有些地契（多数是租赁地契）必须获得州政府批准才能过户，在霹雳一般称为州务大臣（MB）批准。这会延长买卖时间，所以要尽早查看地契。" },
+        { q: "任何人都可以买马来保留地吗？", a: "不可以。马来保留地一般只能由马来人拥有。外国买家在马来西亚购买土地也需要州政府批准。律师可以根据地契确认。" },
+        { q: "一英亩有多大？", a: "一英亩等于 43,560 平方英尺，约 0.4 公顷。" },
         { q: "律师费和印花税是多少？", a: "取决于价格和是否贷款。下方的律师费及印花税计算器可提供估算。" },
       ],
     },

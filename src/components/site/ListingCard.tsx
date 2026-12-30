@@ -1,7 +1,7 @@
 import Link from "next/link";
 import ThumbImg from "@/components/ThumbImg";
 import type { PublicListing, PublicPhoto } from "@/site/data";
-import { formatPrice, locationLine, sizeText, sortPhotos } from "@/site/format";
+import { formatPrice, landSizeText, locationLine, sizeText, sortPhotos } from "@/site/format";
 import { t, type Lang } from "@/site/i18n";
 import { localizeListing } from "@/site/localize";
 
@@ -22,8 +22,8 @@ export default function ListingCard({
   const hasRooms = (listing.bedrooms ?? 0) > 0 || (listing.bathrooms ?? 0) > 0;
   const size =
     listing.category === "Land"
-      ? sizeText(listing.land_size, lang)
-      : sizeText(listing.built_up, lang) || sizeText(listing.land_size, lang);
+      ? landSizeText(listing, lang)
+      : sizeText(listing.built_up, lang) || landSizeText(listing, lang);
 
   return (
     <Link

@@ -1,6 +1,6 @@
 import { BRAND } from "./brand";
 import type { PublicListing } from "./data";
-import { formatPrice, sizeText } from "./format";
+import { formatPrice, landSizeText, sizeText } from "./format";
 import type { Lang } from "./i18n";
 import { valueText } from "./localize";
 
@@ -170,7 +170,7 @@ export function listingSeoDescription(l: PublicListing, lang: Lang): string {
   const price = formatPrice(l, lang);
   const beds = l.bedrooms ?? 0;
   const baths = l.bathrooms ?? 0;
-  const land = sizeOf(l.land_size, lang);
+  const land = landSizeText(l, lang);
   const built = sizeOf(l.built_up, lang);
   // If the title says Freehold and the details say Leasehold, say neither.
   const saved = tidy(l.tenure).toLowerCase();

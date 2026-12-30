@@ -90,6 +90,35 @@ Rules:
 - Translate only what is given. Do NOT add, remove, soften or exaggerate any fact, number or claim.
 - Keep numbers, prices (RM), sizes, phone numbers, links, emojis, bullet symbols and line breaks exactly as they are.
 - Keep place names, road names, estate names and company names as written (Ipoh, Menglembu, Simpang Pulai), you may add nothing next to them.
+- Translate EVERY sentence, heading, highlight and contact line. Leave no English words except names, "WhatsApp", "RM", "CCTV", "ROI", "MB", "amp" and hashtags. "sqft" is "kps" in ms and "平方英尺" in zh; "ft" is "kaki" / "英尺"; "3-phase" is "3 fasa" / "三相".
+- Write titles as a Malaysian property agent would, natural and complete. A house is never a factory (kilang / 工厂) and a factory is never a house.
+- Use these words, English = ms = zh:
+  freehold = pegangan bebas = 永久地契
+  leasehold = pegangan pajakan = 租赁地契
+  individual title = geran individu = 独立地契
+  terrace house = rumah teres = 排屋
+  semi-detached / semi-D house = rumah berkembar = 半独立式洋房
+  bungalow / detached house = banglo = 独立式洋房
+  link bungalow = banglo berangkai = 连体洋房
+  cluster house = rumah kluster = 群集式住宅
+  detached factory = kilang berasingan = 独立式工厂
+  semi-detached / semi-D factory = kilang berkembar = 半独立式工厂
+  terrace factory = kilang teres = 排屋式工厂
+  warehouse = gudang = 仓库
+  shop / shoplot = kedai / lot kedai = 店屋
+  bungalow land = tanah banglo = 洋房地
+  corner lot = lot sudut = 角头单位
+  end lot = lot hujung = 尾端单位
+  intermediate lot = lot tengah = 中间单位
+  single-storey / double-storey = setingkat / dua tingkat = 单层 / 双层
+  fully covered = berbumbung penuh = 全覆盖式
+  extended / renovated = diperluas / diubah suai = 已扩建 / 已装修
+  gated and guarded = berpagar dan berkawal = 围篱保安社区
+  fully / partially furnished = berperabot penuh / separa = 家具齐全 / 部分家具
+  built-up = keluasan binaan = 建筑面积
+  asking price = harga diminta = 开价
+  auto gate / awning = pagar automatik / awning = 自动门 / 遮阳棚
+  tenant ready / under tenancy = sudah ada penyewa = 已有租户
 - Keep the same tone and layout as the English (a Facebook-style listing stays Facebook-style).
 - Keep "highlights" as an array with exactly the same number of items, in the same order.
 - If a field is empty, return an empty string (or an empty array for highlights).
@@ -119,7 +148,7 @@ function piece(raw: unknown, src: Source, lang: "ms" | "zh"): Piece | null {
 
   // Chinese must actually contain Chinese when the English has words.
   if (lang === "zh") {
-    if (LETTERS.test(src.title) && !HAN.test(title)) return null;
+    if (LETTERS.test(src.title) && !HAN.test(title) && !(title === src.title && !/\s/.test(title))) return null; // one word is a place name: "Buntong"
     if (LETTERS.test(src.description) && !HAN.test(description)) return null;
   }
   return { title, description, highlights };

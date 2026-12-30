@@ -6,9 +6,11 @@ import WhatsAppIcon from "@/components/site/WhatsAppIcon";
 import { BRAND } from "@/site/brand";
 import { requireLang } from "@/site/context";
 import { getPhotosForListings, getPublicListings } from "@/site/data";
-import { whatsappUrl } from "@/site/format";
+import { formatPrice, landSizeText, whatsappUrl } from "@/site/format";
 import { basePath, fill, t } from "@/site/i18n";
-import { LANDINGS, landingFromSlug, matchesLanding, placesOf, sortForLanding } from "@/site/landing";
+import { landByType, LANDINGS, landingFromSlug, matchesLanding, placesOf, sortForLanding } from "@/site/landing";
+import { withBrand } from "@/site/listingSeo";
+import { valueText } from "@/site/localize";
 import { landingCommon, landingText } from "@/site/landingText";
 import { landGuide } from "@/site/landGuide";
 import { ct } from "@/site/costText";
@@ -43,7 +45,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const alt = alternatesFor(lang, `/${slug}`);
 
   return {
-    title: text.metaTitle,
+    title: { absolute: withBrand(text.metaTitle) },
     description: text.metaDesc,
     alternates: alt,
     // A page with nothing on it is not worth a place in search results yet.
@@ -74,6 +76,7 @@ export default async function LandingPage({ params }: Props) {
   const { listings } = found;
   const photos = await getPhotosForListings(listings.map((l) => l.id));
   const areas = placesOf(listings);
+  const types = slug === "land-for-sale-perak" ? landByType(listings) : [];
   const guide = landGuide(slug, lang);
   const canonical = alternatesFor(lang, `/${slug}`).canonical;
 
@@ -158,6 +161,29 @@ export default async function LandingPage({ params }: Props) {
               <ListingCard key={listing.id} listing={listing} photos={photos.filter((p) => p.property_id === listing.id)} lang={lang} base={base} />
             ))}
           </div>
+        )}
+
+        {types.length > 0 && (
+          <section aria-labelledby="types" className="flex flex-col gap-4" data-testid="types">
+            <h2 id="types" className="mp-display text-2xl font-bold">{c.typesTitle}</h2>
+            <div className="grid gap-5 md:grid-cols-2">
+              {types.map((g) => (
+                <div key={g.type} className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-card)] p-5">
+                  <h3 className="font-extrabold text-[var(--mp-accent)]">{valueText(g.type, lang)} ({g.listings.length})</h3>
+                  <ul className="mt-2 flex flex-col divide-y divide-[var(--mp-line)]">
+                    {g.listings.map((l) => (
+                      <li key={l.id} className="py-3">
+                        <Link href={`${base}/listing/${l.id}`} className="font-bold underline">{[l.area?.trim(), l.city?.trim()].filter((v, i, all) => v && all.indexOf(v) === i).join(", ") || l.title}</Link>
+                        <p className="mt-1 text-sm text-[var(--mp-ink2)]">
+                          {[landSizeText(l, lang), valueText(l.tenure, lang), formatPrice(l, lang)].filter(Boolean).join(" · ")}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </section>
         )}
 
         <section aria-labelledby="cta" className="flex flex-col items-start gap-3 rounded-2xl border border-[var(--mp-accent)] bg-[var(--mp-card)] p-6 sm:p-8">
