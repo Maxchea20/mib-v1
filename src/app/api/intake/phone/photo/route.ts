@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { createClient as createAdmin } from "@supabase/supabase-js";
-import sharp from "sharp";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
-import { BUCKET, CACHE_SECONDS } from "@/lib/photoSize";
+import { BUCKET } from "@/lib/photoSize";
+import { saveAll, storageAdmin } from "@/lib/photoStore";
 import { photoSlot } from "@/lib/intakeParse/parse.mjs";
 
 /*
@@ -17,10 +16,6 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
-const SIZES = { main: [1600, 82], medium: [1200, 80], thumb: [480, 78] } as const;
-
-const resized = (buf: Buffer, [max, quality]: readonly [number, number]) =>
-  sharp(buf, { failOn: "none" }).rotate().resize({ width: max, height: max, fit: "inside", withoutEnlargement: true }).jpeg({ quality, mozjpeg: true, progressive: true }).toBuffer();
 
 export async function POST(request: Request) {
   const auth = await requireUser();
@@ -47,12 +42,8 @@ export async function POST(request: Request) {
   const { type, file: name } = photoSlot(index, property.category);
   try {
     const input = Buffer.from(await file.arrayBuffer());
-    const [main, medium, thumb] = await Promise.all([resized(input, SIZES.main), resized(input, SIZES.medium), resized(input, SIZES.thumb)]);
-    const admin = createAdmin(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
-    const up = (path: string, buf: Buffer) => admin.storage.from(BUCKET).upload(path, buf, { upsert: true, contentType: "image/jpeg", cacheControl: CACHE_SECONDS });
-    const results = await Promise.all([up(`${propertyId}/${name}`, main), up(`${propertyId}/medium/${name}`, medium), up(`${propertyId}/thumb/${name}`, thumb)]);
-    const failed = results.find((r) => r.error);
-    if (failed?.error) return bad(failed.error.message, 500);
+    const admin = storageAdmin();
+    await saveAll(admin, propertyId, name.replace(/\.jpg$/, ""), ".jpg", input, 0.88);
     const { data: pub } = admin.storage.from(BUCKET).getPublicUrl(`${propertyId}/${name}`);
     const { error } = await supabase
       .from("property_photos")

@@ -3,6 +3,7 @@
 import PhotoCard from "./PhotoCard";
 import ImportedPhotos from "./ImportedPhotos";
 import WatermarkRemover from "./WatermarkRemover";
+import PhotoEnhancer from "./PhotoEnhancer";
 import { slotsFor } from "@/lib/photoSlots";
 
 type Props = {
@@ -27,6 +28,7 @@ export default function MediaManager({
       </div>
 
       <WatermarkRemover propertyId={propertyId} />
+      <PhotoEnhancer propertyId={propertyId} />
 
       <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
 

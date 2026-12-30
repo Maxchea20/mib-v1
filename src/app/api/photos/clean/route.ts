@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
-import { createClient as createAdmin } from "@supabase/supabase-js";
 import OpenAI, { toFile } from "openai";
 import sharp from "sharp";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
-import {
-  BUCKET, CACHE_SECONDS, MAIN_MAX, MAIN_QUALITY, MEDIUM_MAX, MEDIUM_QUALITY, THUMB_MAX, THUMB_QUALITY, parsePhotoUrl,
-} from "@/lib/photoSize";
+import { BUCKET, CACHE_SECONDS, parsePhotoUrl } from "@/lib/photoSize";
+import { downloadPhoto, saveAll, storageAdmin } from "@/lib/photoStore";
 import { CLEAN_PROMPT, cleanRect, editSize, featherAlpha, originalPath, padRect, toPixels } from "@/lib/cleanPhoto";
 import { imageModels, isModelAccessError } from "@/lib/verticalPhoto";
 
@@ -27,32 +25,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const admin = () =>
-  createAdmin(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 const nowMs = () => Date.now();
-
-async function download(url: string): Promise<Buffer> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
-  if (!res.ok) throw new Error(`Could not load the photo (${res.status}).`);
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > 25 * 1024 * 1024) throw new Error("The photo is too large (over 25 MB).");
-  return buf;
-}
-
-/** Saves the main photo and its mid-size and small copies, like every other photo in MIB. */
-async function saveAll(db: ReturnType<typeof admin>, propertyId: number, name: string, ext: string, buf: Buffer) {
-  const resized = (max: number, q: number) =>
-    sharp(buf).rotate().resize({ width: max, height: max, fit: "inside", withoutEnlargement: true }).jpeg({ quality: Math.round(q * 100), mozjpeg: true, progressive: true }).toBuffer();
-  const [main, medium, thumb] = await Promise.all([resized(MAIN_MAX, MAIN_QUALITY), resized(MEDIUM_MAX, MEDIUM_QUALITY), resized(THUMB_MAX, THUMB_QUALITY)]);
-  const up = (path: string, b: Buffer) => db.storage.from(BUCKET).upload(path, b, { upsert: true, contentType: "image/jpeg", cacheControl: CACHE_SECONDS });
-  // the main picture keeps the path it had, whatever its old extension, so the listing's address stays valid
-  const results = await Promise.all([up(`${propertyId}/${name}${ext}`, main), up(`${propertyId}/medium/${name}.jpg`, medium), up(`${propertyId}/thumb/${name}.jpg`, thumb)]);
-  const failed = results.find((r) => r.error);
-  if (failed?.error) throw new Error(`Upload failed: ${failed.error.message}`);
-}
 
 export async function POST(request: Request) {
   const auth = await requireUser();
@@ -73,7 +47,7 @@ export async function POST(request: Request) {
   const { data: row } = await supabase.from("property_photos").select("id,image_url").eq("id", photoId).eq("property_id", propertyId).maybeSingle();
   const p = parsePhotoUrl(row?.image_url as string | null);
   if (!row || !p) return bad("Photo not found for this listing.", 404);
-  const db = admin();
+  const db = storageAdmin();
   const backup = originalPath(propertyId, `${p.name}.jpg`);
 
   try {
@@ -92,7 +66,7 @@ export async function POST(request: Request) {
     const rect = cleanRect(body.rect);
     if (!rect) return bad("Drag a box over the banner or watermark first.");
 
-    const original = await download(`${p.base}${p.path}`);
+    const original = await downloadPhoto(`${p.base}${p.path}${p.query}`);
     const oriented = await sharp(original, { failOn: "none" }).rotate().toBuffer();
     const meta = await sharp(oriented).metadata();
     const W = meta.width ?? 0, H = meta.height ?? 0;
@@ -145,7 +119,7 @@ export async function POST(request: Request) {
       .joinChannel(Buffer.from(featherAlpha(real.width, real.height)), { raw: { width: real.width, height: real.height, channels: 1 } })
       .png()
       .toBuffer();
-    const final = await sharp(oriented).composite([{ input: patch, left: real.left, top: real.top }]).jpeg({ quality: 92, mozjpeg: true }).toBuffer();
+    const final = await sharp(oriented).composite([{ input: patch, left: real.left, top: real.top }]).png({ compressionLevel: 1 }).toBuffer(); // lossless: it is saved as a JPEG once, below
 
     await saveAll(db, propertyId, p.name, p.ext || ".jpg", final);
     const url = `${p.base}${p.path}?t=${nowMs()}`;
