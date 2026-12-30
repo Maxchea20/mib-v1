@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   tableAFee, tableBFee, subsidiaryFee, transferDuty, loanDuty, estimateDisbursements, computeCosts,
-  exemptionStatus, hdaFactor, FIRST_HOME,
+  exemptionStatus, hdaFactor, FIRST_HOME, loanRelief, loanReliefStatus,
 } from "./costs.ts";
 
 const opts = (o = {}) => ({
@@ -262,6 +262,40 @@ test("first-home exemption: not applied above RM500,000, for non-residential, or
   assert.equal(over.transferDuty, over.transferDutyBeforeExemption);
   assert.equal(over.loanDuty, over.loanDutyBeforeExemption);
   assert.equal(FIRST_HOME.validUntil, "2027-12-31");
+});
+
+/* ------------------------------ first-home loan duty remission, P.U.(A) 454/2026 */
+
+test("loan discount: 100% off the first RM500,000 of the loan, 50% off the balance; transfer duty stays", () => {
+  const o = opts({ firstHomeClaim: true, today: "2027-01-01" });
+  const a = computeCosts(600_000, 540_000, o);
+  assert.equal(a.loanDutyBeforeExemption, 2_700);
+  assert.equal(a.loanReliefAmount, 2_600);
+  assert.equal(a.loanDuty, 100);
+  assert.equal(a.transferDuty, 12_000);
+  const b = computeCosts(750_000, 675_000, o);
+  assert.equal(b.loanDuty, 437.5);
+  assert.equal(b.transferDuty, b.transferDutyBeforeExemption);
+  assert.equal(computeCosts(600_000, 400_000, o).loanDuty, 0);
+  assert.equal(loanRelief(750_000), 3_125);
+  assert.ok(Math.abs(a.legalFees + a.serviceTax + a.transferDuty + a.loanDuty + a.disbursements + a.otherCosts - a.total) < 0.011);
+});
+
+test("loan discount: only in its price range, dates, and for a first home", () => {
+  const s = (price, o = {}, loan = 400_000) => loanReliefStatus(price, loan, opts({ firstHomeClaim: true, today: "2027-06-01", ...o })).reason;
+  assert.equal(s(500_000), "notApplicable"); // the full exemption covers this one
+  assert.equal(s(500_001), "ok");
+  assert.equal(s(750_000), "ok");
+  assert.equal(s(750_001), "notApplicable");
+  assert.equal(s(600_000, { today: "2026-12-31" }), "notStarted");
+  assert.equal(s(600_000, { today: "2030-12-31" }), "ok");
+  assert.equal(s(600_000, { today: "2031-01-01" }), "expired");
+  assert.equal(s(600_000, { propertyType: "commercial" }), "notApplicable");
+  assert.equal(s(600_000, { firstHomeClaim: false }), "notApplicable");
+  assert.equal(s(600_000, {}, 0), "noLoan");
+  // homes up to RM500,000 are worked out exactly as before
+  const c = computeCosts(500_000, 450_000, opts({ firstHomeClaim: true, today: "2027-06-01" }));
+  assert.deepEqual([c.transferDuty, c.loanDuty, c.loanReliefAmount], [0, 0, 0]);
 });
 
 test("the total is always the sum of its parts", () => {

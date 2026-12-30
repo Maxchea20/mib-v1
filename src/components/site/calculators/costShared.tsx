@@ -323,13 +323,19 @@ export function BreakdownView({ lang, costs, defaultOpen = false, firstHomeAsked
   if (costs.aboveScaleCap) notes.push(c.noteAboveScale);
   if (firstHomeAsked) {
     const reason = costs.exemption.reason;
+    const relief = costs.loanRelief.reason;
     notes.push(
-      reason === "ok" ? c.exApplied
+      relief === "ok" ? fill(c.exLoanApplied, { amount: formatRM(costs.loanReliefAmount) })
+        : relief === "notStarted" ? c.exLoanNotStarted
+        : relief === "expired" ? c.exLoanExpired
+        : relief === "noLoan" ? c.exLoanNoLoan
+        : reason === "ok" ? c.exApplied
         : reason === "notResidential" ? c.exNotResidential
         : reason === "priceTooHigh" ? c.exPriceTooHigh
         : reason === "expired" ? c.exExpired
         : ""
     );
+    if (relief === "ok" || relief === "notStarted") notes.push(c.exLoanConditions);
     notes.push(c.exBudget);
   }
 

@@ -47,8 +47,15 @@
 | (per a law-firm summary of the gazetted amendments, not the gazette):
 | full exemption of the transfer and loan duty on a first residential
 | property with a market value of RM500,000 or less, for a Malaysian
-| citizen. The Budget 2027 proposals (to 2030, and a 50% relief up to
-| RM750,000) are NOT law yet and are NOT applied.
+| citizen. Other Budget proposals are applied only once they are gazetted.
+|
+| FIRST-HOME LOAN DUTY REMISSION - P.U.(A) 454/2026 (read from the gazette
+| itself), in force 1 January 2027: for a first residential property with a
+| market value above RM500,000 and up to RM750,000, bought by a Malaysian
+| citizen with an SPA executed from 1 January 2027 to 31 December 2030, the
+| duty on the LOAN agreement is remitted 100% on the first RM500,000 of the
+| loan and 50% on the balance up to RM750,000. The transfer duty is NOT
+| covered by this order and stays payable in full.
 |
 | SERVICE TAX - 8% on legal services since 1 March 2024 (tax-adviser
 | summaries). It applies to the lawyer's fee, not to stamp duty or
@@ -75,6 +82,17 @@ export const SCALE_MIN_FEE = 500;
 export const FIRST_HOME = {
   priceCap: 500_000,
   validUntil: "2027-12-31", // SPA executed on or before this date
+} as const;
+
+/** P.U.(A) 454/2026: loan agreement duty only. */
+export const FIRST_HOME_LOAN = {
+  priceAbove: 500_000,
+  priceCap: 750_000,
+  fullUpTo: 500_000, // 100% off on this part of the loan
+  balanceOffPct: 50, // on the part above it
+  loanCap: 750_000,
+  validFrom: "2027-01-01", // SPA executed from this date
+  validUntil: "2030-12-31", // to this date
 } as const;
 
 /* ------------------------------------------------------------ legal fees */
@@ -181,6 +199,11 @@ export type ExemptionStatus = {
   reason: "ok" | "notRequested" | "notResidential" | "priceTooHigh" | "expired";
 };
 
+export type LoanReliefStatus = {
+  applied: boolean;
+  reason: "ok" | "notApplicable" | "noLoan" | "notStarted" | "expired";
+};
+
 export type CostBreakdown = {
   hda: boolean;
   discountApplied: number; // percent actually applied
@@ -199,6 +222,8 @@ export type CostBreakdown = {
   transferDuty: number;
   loanDuty: number;
   exemption: ExemptionStatus;
+  loanRelief: LoanReliefStatus; // the loan duty discount above RM500,000 up to RM750,000
+  loanReliefAmount: number; // RM taken off the loan duty by it
   disbursements: number;
   disbursementsAreEstimate: boolean;
   otherCosts: number;
@@ -212,6 +237,23 @@ export function exemptionStatus(price: number, o: CostOptions): ExemptionStatus 
   if (price > FIRST_HOME.priceCap) return { requested: true, applied: false, reason: "priceTooHigh" };
   if (o.today > FIRST_HOME.validUntil) return { requested: true, applied: false, reason: "expired" };
   return { requested: true, applied: true, reason: "ok" };
+}
+
+/** The loan duty discount of P.U.(A) 454/2026. "notApplicable" when the buyer, the property or the price is outside it. */
+export function loanReliefStatus(price: number, loan: number, o: CostOptions): LoanReliefStatus {
+  const inScope = o.firstHomeClaim && o.propertyType === "residential" && price > FIRST_HOME_LOAN.priceAbove && price <= FIRST_HOME_LOAN.priceCap;
+  if (!inScope) return { applied: false, reason: "notApplicable" };
+  if (o.today < FIRST_HOME_LOAN.validFrom) return { applied: false, reason: "notStarted" };
+  if (o.today > FIRST_HOME_LOAN.validUntil) return { applied: false, reason: "expired" };
+  if (!(loan > 0)) return { applied: false, reason: "noLoan" };
+  return { applied: true, reason: "ok" };
+}
+
+/** Loan duty taken off: all of it on the first RM500,000 of the loan, half on the rest (up to RM750,000). */
+export function loanRelief(loan: number): number {
+  const first = Math.min(Math.max(0, loan), FIRST_HOME_LOAN.fullUpTo);
+  const balance = Math.max(0, Math.min(loan, FIRST_HOME_LOAN.loanCap) - FIRST_HOME_LOAN.fullUpTo);
+  return round2(loanDuty(first) + (loanDuty(balance) * FIRST_HOME_LOAN.balanceOffPct) / 100);
 }
 
 export function computeCosts(price: number, loan: number, o: CostOptions): CostBreakdown {
@@ -237,7 +279,9 @@ export function computeCosts(price: number, loan: number, o: CostOptions): CostB
   const loanDutyFull = loanDuty(loan);
   const exemption = exemptionStatus(price, o);
   const transferFinal = exemption.applied ? 0 : transfer.total;
-  const loanDutyFinal = exemption.applied ? 0 : loanDutyFull;
+  const relief = loanReliefStatus(price, loan, o);
+  const loanReliefAmount = relief.applied ? loanRelief(loan) : 0;
+  const loanDutyFinal = exemption.applied ? 0 : round2(loanDutyFull - loanReliefAmount);
 
   const disbursementsAreEstimate = o.disbursementsOverride === null;
   const disbursements = round2(
@@ -266,6 +310,8 @@ export function computeCosts(price: number, loan: number, o: CostOptions): CostB
     transferDuty: transferFinal,
     loanDuty: loanDutyFinal,
     exemption,
+    loanRelief: relief,
+    loanReliefAmount,
     disbursements,
     disbursementsAreEstimate,
     otherCosts: o.otherCosts,
