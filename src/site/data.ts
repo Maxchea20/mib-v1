@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { AgentProfile } from "./profile";
+import { normalPurpose } from "./search";
 import { sortVideos, type VlogVideo } from "./vlog";
 
 /*
@@ -69,26 +70,17 @@ export type ListingFilters = {
   category?: string;
 };
 
-const PURPOSES = ["For Sale", "For Rent"];
-const CATEGORIES = ["Residential", "Commercial", "Industrial", "Land"];
+/** A few older listings are saved as "Sell" / "Rent": the website treats them as For Sale / For Rent. */
+const SAVED_AS: Record<string, string[]> = { "For Sale": ["For Sale", "Sell"], "For Rent": ["For Rent", "Rent"] };
 
-export function cleanFilters(input: {
-  purpose?: string | string[];
-  category?: string | string[];
-}): ListingFilters {
-  const one = (v?: string | string[]) => (Array.isArray(v) ? v[0] : v);
-  const purpose = one(input.purpose);
-  const category = one(input.category);
-
-  return {
-    purpose: purpose && PURPOSES.includes(purpose) ? purpose : undefined,
-    category: category && CATEGORIES.includes(category) ? category : undefined,
-  };
-}
+const tidy = (row: unknown): PublicListing => {
+  const listing = row as PublicListing;
+  return { ...listing, purpose: normalPurpose(listing.purpose) };
+};
 
 export async function getPublicListings(
   filters: ListingFilters = {},
-  limit = 200
+  limit = 1000
 ): Promise<PublicListing[]> {
   let query = client()
     .from("public_listings")
@@ -96,7 +88,7 @@ export async function getPublicListings(
     .order("id", { ascending: false })
     .limit(limit);
 
-  if (filters.purpose) query = query.eq("purpose", filters.purpose);
+  if (filters.purpose) query = query.in("purpose", SAVED_AS[filters.purpose] ?? [filters.purpose]);
   if (filters.category) query = query.eq("category", filters.category);
 
   const { data, error } = await query;
@@ -106,25 +98,24 @@ export async function getPublicListings(
     return [];
   }
 
-  return (data ?? []) as PublicListing[];
+  return (data ?? []).map(tidy);
 }
 
 export async function getPhotosForListings(
   ids: number[]
 ): Promise<PublicPhoto[]> {
-  if (ids.length === 0) return [];
+  // The database returns at most 1000 rows per request: ask for the photos of 40 listings at a time.
+  const groups: number[][] = [];
+  for (let i = 0; i < ids.length; i += 40) groups.push(ids.slice(i, i + 40));
 
-  const { data, error } = await client()
-    .from("public_listing_photos")
-    .select("*")
-    .in("property_id", ids);
+  const results = await Promise.all(groups.map((group) =>
+    client().from("public_listing_photos").select("*").in("property_id", group)
+  ));
 
-  if (error) {
-    console.error("Public photos error:", error.message);
-    return [];
-  }
-
-  return (data ?? []) as PublicPhoto[];
+  return results.flatMap(({ data, error }) => {
+    if (error) console.error("Public photos error:", error.message);
+    return (data ?? []) as PublicPhoto[];
+  });
 }
 
 export async function getPublicListing(
@@ -153,7 +144,7 @@ export async function getPublicListing(
     .eq("property_id", id);
 
   return {
-    listing: data as PublicListing,
+    listing: tidy(data),
     photos: (photos ?? []) as PublicPhoto[],
   };
 }

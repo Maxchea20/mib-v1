@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ListingCard from "@/components/site/ListingCard";
+import SearchBox from "@/components/site/SearchBox";
 import { BRAND } from "@/site/brand";
-import { categoryFromSlug, groupLabel, groupOf, groupsOf } from "@/site/categories";
+import { categoryFromSlug, groupLabel, groupsOf } from "@/site/categories";
 import { requireLang } from "@/site/context";
 import { alternatesFor, OG_LOCALE } from "@/site/seo";
 import { breadcrumbSchema, safeJson } from "@/site/schema";
-import { cleanFilters, getPhotosForListings, getPublicListings } from "@/site/data";
+import { isDetailed, parseCriteria, searchHref, searchListings } from "@/site/search";
+import { searchWords } from "@/site/searchText";
+import { getPhotosForListings, getPublicListings } from "@/site/data";
 import { basePath, countText, fill, t, type Lang } from "@/site/i18n";
 
 type Props = {
@@ -52,24 +55,19 @@ export default async function CategoryPage({ params, searchParams }: Props) {
   const lang = requireLang(rawLang);
   const base = basePath(lang);
   const text = t(lang);
-  const query = await searchParams;
-  const filters = cleanFilters({ purpose: query.purpose });
-  const rawType = Array.isArray(query.type) ? query.type[0] : query.type;
-  const type = rawType ? rawType.slice(0, 80) : "";
+  const criteria = { ...parseCriteria(await searchParams), category: cat.category as string };
+  const { type } = criteria;
 
-  // Groups are counted for the chosen purpose, before the type filter.
-  const inCategory = await getPublicListings({ category: cat.category, purpose: filters.purpose });
+  // Groups are counted for the rest of the search, before the type filter.
+  const everything = await getPublicListings();
+  const inCategory = searchListings(everything, { ...criteria, type: undefined });
   const groups = groupsOf(inCategory);
-  const listings = type ? inCategory.filter((l) => groupOf(l) === type) : inCategory;
+  const listings = searchListings(inCategory, criteria);
   const photos = await getPhotosForListings(listings.map((l) => l.id));
 
-  const href = (purpose?: string, groupName?: string) => {
-    const params = new URLSearchParams();
-    if (purpose) params.set("purpose", purpose);
-    if (groupName) params.set("type", groupName);
-    const qs = params.toString();
-    return `${base}/${cat.slug}${qs ? `?${qs}` : ""}`;
-  };
+  const href = (groupName?: string) => searchHref(base, { ...criteria, type: groupName });
+  // Sale and rent prices are far apart, so switching clears the price.
+  const purposeHref = (purpose?: "For Sale" | "For Rent") => searchHref(base, { ...criteria, purpose, min: undefined, max: undefined });
 
   const pill = (active: boolean) =>
     `inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-bold ${
@@ -96,23 +94,31 @@ export default async function CategoryPage({ params, searchParams }: Props) {
           <h1 className="mp-display text-4xl font-bold sm:text-5xl">
             {fill(text.categoryPage, { category: label(cat.category, lang) })}
           </h1>
-          <p className="text-[var(--mp-muted)]">{countText(lang, listings.length)}</p>
+          <details className="mt-1">
+            <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-[var(--mp-accent)] px-5 font-bold text-[var(--mp-accent)]">
+              {searchWords(lang).filter}
+            </summary>
+            <div className="mt-3">
+              <SearchBox listings={everything} criteria={criteria} lang={lang} base={base} />
+            </div>
+          </details>
         </div>
       </section>
 
-      <main className="mx-auto flex max-w-[1200px] flex-col gap-6 px-4 pb-14 pt-8 sm:px-6">
+      <main id="results" className="scroll-mt-4 mx-auto flex max-w-[1200px] flex-col gap-6 px-4 pb-14 pt-8 sm:px-6">
         <div className="flex flex-col gap-4">
+          <p className="font-bold">{countText(lang, listings.length)}</p>
           <div className="flex flex-wrap gap-2" role="group" aria-label={text.filterLooking}>
-            <Link href={href(undefined, type || undefined)} className={pill(!filters.purpose)}>{text.allPurposes}</Link>
-            <Link href={href("For Sale", type || undefined)} className={pill(filters.purpose === "For Sale")}>{text.filterBuy}</Link>
-            <Link href={href("For Rent", type || undefined)} className={pill(filters.purpose === "For Rent")}>{text.filterRent}</Link>
+            <Link href={purposeHref()} className={pill(!criteria.purpose)}>{text.allPurposes}</Link>
+            <Link href={purposeHref("For Sale")} className={pill(criteria.purpose === "For Sale")}>{text.filterBuy}</Link>
+            <Link href={purposeHref("For Rent")} className={pill(criteria.purpose === "For Rent")}>{text.filterRent}</Link>
           </div>
 
           {groups.length > 1 && (
             <div className="flex flex-wrap gap-2" role="group" aria-label={text.groupBy}>
-              <Link href={href(filters.purpose)} className={pill(!type)}>{text.allTypes} ({inCategory.length})</Link>
+              <Link href={href()} className={pill(!type)}>{text.allTypes} ({inCategory.length})</Link>
               {groups.map((g) => (
-                <Link key={g.name} href={href(filters.purpose, g.name)} className={pill(type === g.name)}>
+                <Link key={g.name} href={href(g.name)} className={pill(type === g.name)}>
                   {groupLabel(g.name, lang)} ({g.count})
                 </Link>
               ))}
@@ -123,8 +129,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         {listings.length === 0 ? (
           <div className="rounded-2xl border border-[var(--mp-line)] bg-[var(--mp-card)] p-10 text-center">
             <p className="text-lg font-bold">{text.empty}</p>
-            <p className="mt-2 text-[var(--mp-muted)]">{text.emptyHint}</p>
-            {(filters.purpose || type) && (
+            <p className="mt-2 text-[var(--mp-muted)]">{searchWords(lang).emptyHint}</p>
+            {(criteria.purpose || type || isDetailed(criteria)) && (
               <Link href={`${base}/${cat.slug}`} className="mt-5 inline-flex min-h-11 items-center rounded-full border border-[var(--mp-accent)] px-5 font-bold text-[var(--mp-accent)]">
                 {text.clearFilters}
               </Link>

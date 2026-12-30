@@ -1,5 +1,6 @@
 import type { PublicListing } from "./data";
 import type { Lang } from "./i18n";
+import { valueText } from "./localize";
 
 /*
 | The public site is split by category. Each category has its own page
@@ -69,5 +70,5 @@ const GROUP_NAMES: Record<string, Partial<Record<Lang, string>>> = {
 };
 
 export function groupLabel(name: string, lang: Lang): string {
-  return GROUP_NAMES[name]?.[lang] ?? name;
+  return GROUP_NAMES[name]?.[lang] ?? valueText(name, lang);
 }
