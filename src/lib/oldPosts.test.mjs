@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ageDays, isDue, isPostLink, summarize, sortDue, pickDeletable } from "./oldPosts.ts";
+import { ageDays, isDue, isKept, isPostLink, summarize, sortDue, pickDeletable } from "./oldPosts.ts";
 
 const NOW = Date.parse("2026-12-20T00:00:00Z");
 const day = (n) => new Date(NOW - n * 86_400_000).toISOString();
@@ -30,11 +30,20 @@ test("no link, already removed, removing or pending are never due; a failed dele
 
 test("summary counts each kind once", () => {
   const s = summarize([P(1), P(2, { posted_at: day(3) }), P(3, { post_url: null }), P(4, { status: "removing" }), P(5, { status: "removed" })], NOW);
-  assert.deepEqual(s, { due: 1, notYetDue: 1, noLink: 1, removing: 1, removed: 1 });
+  assert.deepEqual(s, { due: 1, notYetDue: 1, noLink: 1, removing: 1, removed: 1, kept: 0 });
 });
 
 test("oldest first, and the route only accepts ids that are due", () => {
   const rows = [P(1, { posted_at: day(20) }), P(2, { posted_at: day(30) }), P(3, { posted_at: day(2) }), P(4, { post_url: null })];
   assert.deepEqual(sortDue(rows).map((p) => p.id), [2, 1, 4, 3]);
   assert.deepEqual(pickDeletable(rows, [1, 3, 4, 99, 1], NOW).map((p) => p.id), [1]);
+});
+
+test("a post kept for its likes or comments is not offered or sent again", () => {
+  const kept = P(1, { error: "Kept: it has 3 likes, so it was not deleted." });
+  assert.equal(isKept(kept), true);
+  assert.equal(isDue(kept, NOW), false);
+  assert.deepEqual(pickDeletable([kept, P(2)], [1, 2], NOW).map((p) => p.id), [2]);
+  assert.equal(summarize([kept, P(2)], NOW).kept, 1);
+  assert.equal(isKept(P(3, { status: "remove_failed", error: "x" })), false);
 });

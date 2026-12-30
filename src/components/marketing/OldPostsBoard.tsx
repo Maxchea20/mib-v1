@@ -48,7 +48,7 @@ export default function OldPostsBoard({
   async function send() {
     const ids = rows.filter((p) => picked.has(p.id)).map((p) => p.id);
     if (ids.length === 0 || busy) return;
-    if (!window.confirm(`Delete ${ids.length} Facebook post${ids.length === 1 ? "" : "s"}? They are removed from Facebook one at a time. This cannot be undone.`)) return;
+    if (!window.confirm(`Delete ${ids.length} Facebook post${ids.length === 1 ? "" : "s"}? The worker opens each one and deletes it only if it has no likes and no comments. This cannot be undone.`)) return;
     setBusy(true);
     setMessage(null);
     try {
@@ -59,7 +59,7 @@ export default function OldPostsBoard({
       } else {
         setSent((prev) => new Set([...prev, ...ids]));
         setPicked(new Set());
-        setMessage({ ok: true, text: `${json.jobCount} delete job${json.jobCount === 1 ? "" : "s"} sent. Watch them on the Worker queue page.` });
+        setMessage({ ok: true, text: `${json.jobCount} delete job${json.jobCount === 1 ? "" : "s"} sent. Posts with likes or comments will be kept. Watch them on the Worker queue page.` });
       }
     } catch {
       setMessage({ ok: false, text: "Network problem. Nothing was sent." });
@@ -84,6 +84,7 @@ export default function OldPostsBoard({
         <span className="rounded-full bg-red-100 px-3 py-1 text-red-900">{summary.due} ready to delete ({OLD_AFTER_DAYS}+ days)</span>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{summary.notYetDue} newer</span>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{summary.removing} being deleted</span>
+        <span className="rounded-full bg-emerald-100 px-3 py-1 text-emerald-900">{summary.kept} kept (likes or comments)</span>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-slate-700">{summary.noLink} without a link (not listed)</span>
       </div>
 

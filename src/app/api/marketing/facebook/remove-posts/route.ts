@@ -7,11 +7,12 @@ import { pickDeletable, type PostRow } from "@/lib/oldPosts";
 /*
 | Sends "delete this old Facebook post" jobs to Woody (or Patty, for page posts). Only posts that are 14+ days old, still up
 | and have a saved post link are accepted, whatever the browser sent. Each post gets one job; its
-| record is marked "removing" so it cannot be sent twice. Woody marks it removed (or failed).
+| record is marked "removing" so it cannot be sent twice. The worker deletes it only when it has no likes and no comments,
+| then marks it removed, kept or failed.
 */
 
 const MAX_PER_REQUEST = 100;
-const COLUMNS = "id, listing_id, group_url, post_url, status, posted_at, posted_as";
+const COLUMNS = "id, listing_id, group_url, post_url, status, posted_at, posted_as, error";
 
 export async function POST(request: Request) {
   const auth = await requireUser();
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
 
     const allowed = pickDeletable((rows ?? []) as PostRow[], ids, Date.now());
     if (allowed.length === 0) {
-      return NextResponse.json({ success: false, error: "None of those posts can be deleted now (they must be 14+ days old, still up, and have a saved link)." }, { status: 400 });
+      return NextResponse.json({ success: false, error: "None of those posts can be deleted now (they must be 14+ days old, still up, with no likes or comments found, and have a saved link)." }, { status: 400 });
     }
 
     // Only whoever made a post can delete it: page posts go to Patty, the rest to Woody.
@@ -101,7 +102,7 @@ export async function POST(request: Request) {
       success: true,
       jobCount: created?.length ?? 0,
       skipped: ids.length - toSend.length,
-      message: "Delete jobs sent. They are removed one at a time, with a pause between.",
+      message: "Delete jobs sent. They are checked one at a time; posts with likes or comments are kept.",
     });
   } catch (error) {
     console.error("Remove old Facebook posts API error:", error);

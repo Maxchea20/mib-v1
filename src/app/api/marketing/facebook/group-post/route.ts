@@ -3,6 +3,7 @@ import { PAGE_POST_JOB, PAGE_WORKER, POSTING_WORKER_NAMES, postAsFrom } from "@/
 
 import { blockedText, groupKey, isBlocked, sideOwners } from "@/lib/languageRule";
 import { loadPostings } from "@/lib/languageRuleData";
+import { lockText, repeatLock } from "@/lib/repeatLock";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -192,6 +193,12 @@ export async function POST(request: Request) {
     }
 
     const poster = asPage ? "page" : "profile";
+    // The same listing only once in 14 days (see lib/repeatLock.ts)
+    const lock = repeatLock(postings, poster, scheduledTimestamp ? Date.parse(scheduledTimestamp) : Date.now());
+    if (lock) {
+      return NextResponse.json({ success: false, error: `${lockText(lock)} Nothing was sent.` }, { status: 409 });
+    }
+
     const owners = sideOwners(postings, groupRows ?? [], Date.now());
     const languages = new Map((groupRows ?? []).map((g) => [groupKey(g.group_url), g.language]));
     const blocked = groupUrls.filter((url) => isBlocked(owners, poster, languages.get(groupKey(url as string))));

@@ -51,7 +51,7 @@ export default async function DashboardPage() {
       .from("desktop_jobs")
       .select("*", { count: "exact", head: true })
       .in("status", ["pending", "queued", "scheduled", "waiting", "new", "running", "processing", "claimed", "in_progress", "started"]),
-    supabase.from("facebook_posts").select("id,listing_id,group_url,post_url,status,posted_at"),
+    supabase.from("facebook_posts").select("id,listing_id,group_url,post_url,status,posted_at,error"),
     supabase.from("properties").select("id,title,status,is_public,translated_at,created_at,price,category,purpose,area,city,property_type,property_sub_type,land_type,property_photos(id)"),
     supabase.from("deals").select("*").eq("year", CURRENT_YEAR),
   ]);

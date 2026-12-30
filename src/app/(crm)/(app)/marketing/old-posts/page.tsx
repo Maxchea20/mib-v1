@@ -34,8 +34,8 @@ export default async function OldPostsPage() {
       <PostingNav />
       <h1 className="text-3xl font-bold">Old Facebook posts</h1>
       <p className="mt-2 text-slate-600">
-        Posts Woody and Patty made to your Facebook groups 14 or more days ago. Tick the ones to remove, then press Delete: whoever made each post opens it and deletes it,
-        one at a time, so you can repost fresh. Nothing is deleted until you press the button.
+        Posts Woody and Patty made to your Facebook groups 14 or more days ago. Tick the ones to remove, then press Delete: whoever made each post opens it
+        and deletes it only if it has no likes and no comments. A post with any like or comment is kept. Nothing is deleted until you press the button.
       </p>
       <OldPostsBoard
         due={due}

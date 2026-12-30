@@ -3,6 +3,7 @@
 import type { PostAs } from "@/lib/workerRoles";
 import { blockedText, isBlocked, sideOwners, type Posting } from "@/lib/languageRule";
 import { loadPostings } from "@/lib/languageRuleData";
+import { lockText, repeatLock } from "@/lib/repeatLock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
 import { coverPhotoMap } from "@/lib/photoTemplates";
@@ -93,6 +94,13 @@ export default function MarketingListingSelector({
 
   const [scheduledAt, setScheduledAt] =
     useState("");
+
+  // The same listing only once in 14 days (see lib/repeatLock.ts). The server checks it again.
+  const lock = useMemo(() => {
+    if (platform !== "group" || !postings || postings.listingId !== selectedId) return null;
+    const planned = postingMode === "schedule" ? Date.parse(scheduledAt) : NaN;
+    return repeatLock(postings.rows, postAs, Number.isFinite(planned) ? planned : postings.at);
+  }, [platform, postings, selectedId, postAs, postingMode, scheduledAt]);
 
   const [content, setContent] =
     useState("");
@@ -1168,6 +1176,11 @@ export default function MarketingListingSelector({
               {postAs === "page" && (
                 <p className="mb-4 text-xs text-gray-500">Only pick groups the page has joined.</p>
               )}
+              {lock && (
+                <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="repeat-lock">
+                  🔒 {lockText(lock)}
+                </p>
+              )}
               {ruleText && (
                 <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800" data-testid="language-rule">
                   🚫 {ruleText}
@@ -1778,6 +1791,12 @@ export default function MarketingListingSelector({
 
               {/* ACTIONS */}
 
+              {lock && (
+                <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  🔒 {lockText(lock)}
+                </p>
+              )}
+
               <div className="flex flex-wrap gap-3 mt-4">
 
                 <button
@@ -1822,6 +1841,7 @@ export default function MarketingListingSelector({
                   disabled={
                     posting ||
                     generating ||
+                    Boolean(lock) ||
                     !content.trim() ||
                     selectedPhotos.length ===
                       0 ||

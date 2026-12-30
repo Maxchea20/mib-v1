@@ -31,7 +31,14 @@ export function sideOf(language: string | null | undefined): Side | null {
 }
 
 /** One post or waiting job of this listing: which group, by whom, when. */
-export type Posting = { groupUrl: string | null | undefined; by: PostAs; at: string | null | undefined };
+export type Posting = {
+  groupUrl: string | null | undefined;
+  by: PostAs;
+  at: string | null | undefined;
+  /** A waiting job: the time it will go out (for the 14-day lock, see repeatLock.ts). */
+  goesOutAt?: string | null;
+  waiting?: boolean;
+};
 export type RuleGroup = { group_url: string; language: string | null };
 export type Owner = { by: PostAs; at: number };
 export type Owners = Partial<Record<Side, Owner>>;
