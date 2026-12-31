@@ -1,4 +1,5 @@
 import { pickPhoto } from "@/lib/googlePhoto";
+import { loadGooglePosted } from "@/lib/googlePosted";
 import { NextResponse } from "next/server";
 import { POSTING_WORKER_NAMES } from "@/lib/workerRoles";
 
@@ -87,6 +88,22 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: "Listing not found." },
         { status: 404 }
+      );
+    }
+
+    const { posted, error: postedError } = await loadGooglePosted(supabase, Number(listingId));
+    if (postedError) {
+      console.error("Google Business posted check error:", postedError);
+      return NextResponse.json(
+        { success: false, error: "Could not check if this listing is already on Google. Nothing was sent." },
+        { status: 500 }
+      );
+    }
+    const already = posted.get(Number(listingId));
+    if (already) {
+      return NextResponse.json(
+        { success: false, error: `This listing is already ${already.state === "posted" ? "on Google" : "waiting to go to Google"}. Nothing was sent.` },
+        { status: 409 }
       );
     }
 
