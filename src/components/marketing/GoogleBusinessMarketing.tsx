@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import ThumbImg from "@/components/ThumbImg";
+import { pickPhoto } from "@/lib/googlePhoto";
 
 type Listing = {
   id: number;
@@ -118,21 +120,35 @@ export default function GoogleBusinessMarketing({
             placeholder="Search listings..."
             className="mb-2 w-full rounded-lg border px-3 py-2"
           />
-          <select
-            value={selectedId ?? ""}
-            onChange={(e) =>
-              setSelectedId(e.target.value ? Number(e.target.value) : null)
-            }
-            size={6}
-            className="w-full rounded-lg border px-3 py-2"
-          >
-            {filtered.map((l) => (
-              <option key={l.id} value={l.id}>
-                {l.title || l.headline || `Listing #${l.id}`}
-                {l.area ? ` — ${l.area}` : ""}
-              </option>
-            ))}
-          </select>
+          <div role="radiogroup" aria-label="Listing" className="max-h-[420px] overflow-y-auto overscroll-contain rounded-lg border" data-testid="google-listings">
+            {filtered.length === 0 && <p className="p-6 text-center text-sm text-gray-500">No listings found.</p>}
+            {filtered.map((l) => {
+              const photo = pickPhoto(l.property_photos);
+              const picked = l.id === selectedId;
+              const price = Number(l.price);
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={picked}
+                  onClick={() => setSelectedId(l.id)}
+                  disabled={posting}
+                  className={`flex w-full items-center gap-3 border-b p-3 text-left last:border-b-0 ${picked ? "bg-blue-50 ring-2 ring-inset ring-blue-600" : "hover:bg-gray-50"}`}
+                >
+                  <span className="flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-gray-100 text-xs text-gray-400">
+                    {photo ? <ThumbImg src={photo} alt="" loading="lazy" className="h-full w-full object-cover" /> : "No photo"}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-2 text-sm font-semibold text-black">{l.title || l.headline || `Listing #${l.id}`}</span>
+                    {price > 0 && <span className="mt-0.5 block text-sm font-semibold text-green-700">RM {price.toLocaleString("en-MY")}</span>}
+                    {l.area && <span className="block truncate text-xs text-gray-500">{l.area}</span>}
+                  </span>
+                  {picked && <span aria-hidden="true" className="shrink-0 text-lg font-bold text-blue-600">✓</span>}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         <label className="flex items-center gap-2 text-sm">

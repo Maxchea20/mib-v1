@@ -1,9 +1,9 @@
 "use client";
 
 import type { PostAs } from "@/lib/workerRoles";
-import { blockedText, isBlocked, sideOwners, type Posting } from "@/lib/languageRule";
-import { loadPostings } from "@/lib/languageRuleData";
-import { lockText, repeatLock } from "@/lib/repeatLock";
+import { blockedText, groupKey, isBlocked, sideOwners, type Posting } from "@/lib/languageRule";
+import { loadDayPosts, loadPostings } from "@/lib/languageRuleData";
+import { dayLimit, dayText, GAP_HOURS, LISTINGS_PER_DAY, lockedGroups, LOCK_DAYS, MAX_GROUPS, type DayPost } from "@/lib/repeatLock";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
 import { coverPhotoMap } from "@/lib/photoTemplates";
@@ -86,21 +86,43 @@ export default function MarketingListingSelector({
   );
   const ruleText = blockedText(owners, postAs);
 
-  // Ticked groups that this poster may use: a blocked group is never counted, saved or sent.
-  const selectedGroupIds = useMemo(() => {
-    const blocked = new Set(facebookGroups.filter((g) => isBlocked(owners, postAs, g.language)).map((g) => g.id));
-    return tickedGroupIds.filter((id) => !blocked.has(id));
-  }, [tickedGroupIds, facebookGroups, owners, postAs]);
-
   const [scheduledAt, setScheduledAt] =
     useState("");
 
-  // The same listing only once in 14 days (see lib/repeatLock.ts). The server checks it again.
-  const lock = useMemo(() => {
-    if (platform !== "group" || !postings || postings.listingId !== selectedId) return null;
-    const planned = postingMode === "schedule" ? Date.parse(scheduledAt) : NaN;
-    return repeatLock(postings.rows, postAs, Number.isFinite(planned) ? planned : postings.at);
-  }, [platform, postings, selectedId, postAs, postingMode, scheduledAt]);
+  // The posting limits (see lib/repeatLock.ts). The server checks them again.
+  const planned = postingMode === "schedule" ? Date.parse(scheduledAt) : NaN;
+  const target = Number.isFinite(planned) ? planned : (postings?.at ?? null);
+
+  const lockedUntil = useMemo(
+    () => (postings && postings.listingId === selectedId && target !== null ? lockedGroups(postings.rows, postAs, target) : new Map<string, number>()),
+    [postings, selectedId, postAs, target]
+  );
+
+  const [dayPosts, setDayPosts] = useState<{ by: PostAs; target: number; rows: DayPost[] } | null>(null);
+  useEffect(() => {
+    if (platform !== "group" || target === null) return;
+    let alive = true;
+    loadDayPosts(supabase, postAs, target).then(({ posts: rows, error: loadError }) => {
+      if (alive && !loadError) setDayPosts({ by: postAs, target, rows });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [platform, postAs, target, sentCount]);
+
+  const limitText =
+    platform === "group" && selectedId !== null && target !== null && dayPosts?.by === postAs && dayPosts.target === target
+      ? dayLimit(dayPosts.rows, postAs, selectedId, target)
+      : null;
+
+  // Groups this poster may use for this listing now. Others are never ticked, counted, saved or sent.
+  const freeGroupIds = useMemo(
+    () => new Set(facebookGroups.filter((g) => !isBlocked(owners, postAs, g.language) && !lockedUntil.has(groupKey(g.group_url))).map((g) => g.id)),
+    [facebookGroups, owners, postAs, lockedUntil]
+  );
+  const lockedCount = facebookGroups.filter((g) => lockedUntil.has(groupKey(g.group_url))).length;
+  const selectedGroupIds = useMemo(() => tickedGroupIds.filter((id) => freeGroupIds.has(id)).slice(0, MAX_GROUPS), [tickedGroupIds, freeGroupIds]);
+  const groupsFull = selectedGroupIds.length >= MAX_GROUPS;
 
   const [content, setContent] =
     useState("");
@@ -415,20 +437,9 @@ export default function MarketingListingSelector({
     groupId: string
   ) => {
     setSelectedGroupIds(
-      (current) => {
-        if (
-          current.includes(groupId)
-        ) {
-          return current.filter(
-            (id) => id !== groupId
-          );
-        }
-
-        return [
-          ...current,
-          groupId,
-        ];
-      }
+      selectedGroupIds.includes(groupId)
+        ? selectedGroupIds.filter((id) => id !== groupId)
+        : [...selectedGroupIds, groupId]
     );
   };
 
@@ -487,9 +498,11 @@ export default function MarketingListingSelector({
 
   const applySavedList = (list: GroupList) => {
     const { ids, skipped } = applyList(list, facebookGroups.map((g) => g.id));
+    const free = ids.filter((id) => freeGroupIds.has(id)).length;
+    const ticked = Math.min(free, MAX_GROUPS);
     setSelectedGroupIds(ids);
     setListMessage(
-      `"${list.name}": ${ids.length} group${ids.length === 1 ? "" : "s"} ticked${skipped ? `, ${skipped} skipped (no longer in the list)` : ""}.`
+      `"${list.name}": ${ticked} group${ticked === 1 ? "" : "s"} ticked${free > ticked ? `, ${free - ticked} more are free for another day` : ""}${ids.length > free ? `, ${ids.length - free} cannot get this listing now` : ""}${skipped ? `, ${skipped} skipped (no longer in the list)` : ""}.`
     );
   };
 
@@ -1153,7 +1166,7 @@ export default function MarketingListingSelector({
 
                 <div className="text-sm font-semibold text-blue-600">
                   Selected:{" "}
-                  {selectedGroupIds.length}
+                  {selectedGroupIds.length} / {MAX_GROUPS}
                 </div>
 
               </div>
@@ -1176,9 +1189,13 @@ export default function MarketingListingSelector({
               {postAs === "page" && (
                 <p className="mb-4 text-xs text-gray-500">Only pick groups the page has joined.</p>
               )}
-              {lock && (
-                <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="repeat-lock">
-                  🔒 {lockText(lock)}
+              <p className="mb-4 text-xs text-gray-500" data-testid="posting-limits">
+                {MAX_GROUPS} groups for each listing, {LISTINGS_PER_DAY} listings a day, {GAP_HOURS} hours apart. A group can have the same listing again after {LOCK_DAYS} days.
+                {lockedCount > 0 ? ` For this listing: ${lockedCount} locked, ${freeGroupIds.size} free.` : ""}
+              </p>
+              {limitText && (
+                <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="day-limit">
+                  🔒 {limitText}
                 </p>
               )}
               {ruleText && (
@@ -1357,12 +1374,13 @@ export default function MarketingListingSelector({
                     }
                     disabled={
                       posting ||
+                      groupsFull ||
                       filteredGroups.length ===
                         0
                     }
                     className="text-xs bg-gray-200 hover:bg-gray-300 text-gray-800 px-3 py-1.5 rounded"
                   >
-                    Select All
+                    Select {MAX_GROUPS} free
                   </button>
 
                   <button
@@ -1398,18 +1416,21 @@ export default function MarketingListingSelector({
                     (group) => {
 
                       const blocked = isBlocked(owners, postAs, group.language);
+                      const freeAt = lockedUntil.get(groupKey(group.group_url));
 
                       const checked =
                         selectedGroupIds.includes(
                           group.id
                         );
 
+                      const off = blocked || freeAt !== undefined || (groupsFull && !checked);
+
                       return (
                         <label
                           key={
                             group.id
                           }
-                          className={`flex w-full items-center gap-3 px-4 py-3 border-b last:border-b-0 ${blocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-blue-50"} ${
+                          className={`flex w-full items-center gap-3 px-4 py-3 border-b last:border-b-0 ${off ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-blue-50"} ${
                             checked
                               ? "bg-blue-50"
                               : ""
@@ -1428,7 +1449,7 @@ export default function MarketingListingSelector({
                             }
                             disabled={
                               posting ||
-                              blocked
+                              off
                             }
                             className="w-5 h-5 shrink-0"
                           />
@@ -1440,7 +1461,7 @@ export default function MarketingListingSelector({
                             </p>
 
                             <p className="text-xs text-gray-400 mt-0.5">
-                              {blocked ? "🚫 Blocked • " : ""}
+                              {freeAt !== undefined ? `🔒 Has this listing, free from ${dayText(freeAt)} • ` : blocked ? "🚫 Blocked • " : ""}
                               {languageLabel(group.language)}{" "}
                               •{" "}
                               {group.region
@@ -1791,9 +1812,9 @@ export default function MarketingListingSelector({
 
               {/* ACTIONS */}
 
-              {lock && (
+              {limitText && (
                 <p className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-                  🔒 {lockText(lock)}
+                  🔒 {limitText}
                 </p>
               )}
 
@@ -1841,7 +1862,7 @@ export default function MarketingListingSelector({
                   disabled={
                     posting ||
                     generating ||
-                    Boolean(lock) ||
+                    Boolean(limitText) ||
                     !content.trim() ||
                     selectedPhotos.length ===
                       0 ||

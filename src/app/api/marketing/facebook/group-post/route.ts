@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { PAGE_POST_JOB, PAGE_WORKER, POSTING_WORKER_NAMES, postAsFrom } from "@/lib/workerRoles";
 
 import { blockedText, groupKey, isBlocked, sideOwners } from "@/lib/languageRule";
-import { loadPostings } from "@/lib/languageRuleData";
-import { lockText, repeatLock } from "@/lib/repeatLock";
+import { loadDayPosts, loadPostings } from "@/lib/languageRuleData";
+import { dayLimit, lockedGroups, LOCK_DAYS, MAX_GROUPS } from "@/lib/repeatLock";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
 
@@ -103,6 +103,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (groupUrls.length > MAX_GROUPS) {
+      return NextResponse.json(
+        { success: false, error: `One listing can go to ${MAX_GROUPS} groups at a time, and ${groupUrls.length} were ticked. Nothing was sent.` },
+        { status: 400 }
+      );
+    }
+
     if (!message) {
       return NextResponse.json(
         {
@@ -179,24 +186,36 @@ export async function POST(request: Request) {
     |--------------------------------------------------------------------------
     */
 
-    const [{ postings, error: postingsError }, { data: groupRows, error: groupsError }] = await Promise.all([
+    const poster = asPage ? "page" : "profile";
+    const target = scheduledTimestamp ? Date.parse(scheduledTimestamp) : Date.now();
+
+    const [{ postings, error: postingsError }, { posts: dayPosts, error: dayError }, { data: groupRows, error: groupsError }] = await Promise.all([
       loadPostings(supabase, listingId),
+      loadDayPosts(supabase, poster, target),
       supabase.from("facebook_groups").select("group_url, language"),
     ]);
 
-    if (postingsError || groupsError) {
-      console.error("Language rule lookup error:", postingsError ?? groupsError);
+    if (postingsError || dayError || groupsError) {
+      console.error("Language rule lookup error:", postingsError ?? dayError ?? groupsError);
       return NextResponse.json(
         { success: false, error: "Could not check where this listing was already posted, so nothing was sent. Please try again." },
         { status: 500 }
       );
     }
 
-    const poster = asPage ? "page" : "profile";
-    // The same listing only once in 14 days (see lib/repeatLock.ts)
-    const lock = repeatLock(postings, poster, scheduledTimestamp ? Date.parse(scheduledTimestamp) : Date.now());
-    if (lock) {
-      return NextResponse.json({ success: false, error: `${lockText(lock)} Nothing was sent.` }, { status: 409 });
+    // The posting limits (see lib/repeatLock.ts)
+    const limit = dayLimit(dayPosts, poster, listingId, target);
+    if (limit) {
+      return NextResponse.json({ success: false, error: `${limit} Nothing was sent.` }, { status: 409 });
+    }
+
+    const locked = lockedGroups(postings, poster, target);
+    const repeated = groupUrls.filter((url) => locked.has(groupKey(url as string)));
+    if (repeated.length > 0) {
+      return NextResponse.json(
+        { success: false, error: `${repeated.length} of the ticked groups got this listing in the last ${LOCK_DAYS} days or have it waiting. Untick them and pick other groups. Nothing was sent.` },
+        { status: 409 }
+      );
     }
 
     const owners = sideOwners(postings, groupRows ?? [], Date.now());

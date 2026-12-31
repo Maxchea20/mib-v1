@@ -1,3 +1,4 @@
+import { pickPhoto } from "@/lib/googlePhoto";
 import { NextResponse } from "next/server";
 import { POSTING_WORKER_NAMES } from "@/lib/workerRoles";
 
@@ -40,22 +41,6 @@ function compose(parts: (string | null | undefined | false)[], contact: string, 
   const body = parts.filter(Boolean).join("\n");
   const room = Math.max(max - contact.length - 1, 0);
   return `${shorten(body, room)}\n${contact}`;
-}
-
-function pickPhoto(photos: any[]): string | null {
-  const valid = (photos ?? []).filter(
-    (p) => typeof p.image_url === "string" && p.image_url.trim() !== ""
-  );
-  if (valid.length === 0) return null;
-
-  const type = (p: any) => String(p.photo_type ?? "").toLowerCase();
-  const front = valid.find((p) => type(p).includes("front"));
-  const main = valid.find((p) => type(p) === "main" || type(p) === "main photo");
-  const sorted = [...valid].sort(
-    (a, b) => Number(a.sort_order ?? 999) - Number(b.sort_order ?? 999)
-  );
-
-  return (front ?? main ?? sorted[0]).image_url;
 }
 
 export async function POST(request: Request) {

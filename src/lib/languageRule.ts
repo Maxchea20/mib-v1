@@ -35,7 +35,7 @@ export type Posting = {
   groupUrl: string | null | undefined;
   by: PostAs;
   at: string | null | undefined;
-  /** A waiting job: the time it will go out (for the 14-day lock, see repeatLock.ts). */
+  /** A waiting job: the time it will go out (for the posting limits, see repeatLock.ts). */
   goesOutAt?: string | null;
   waiting?: boolean;
 };
