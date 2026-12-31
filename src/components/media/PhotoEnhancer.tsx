@@ -4,11 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { thumbUrlFor } from "@/lib/photoSize";
 import { PHOTOS_CHANGED_EVENT } from "@/lib/photoSlots";
-import { SHAPES, type Shape } from "@/lib/enhancePhoto";
+import { AT_ONCE, fewAtATime } from "@/lib/enhancePhoto";
 
 /*
-| Enhance photos: brightness, colour balance, sharpness and 4:3, for one photo or all of them.
-| No AI and no cost. The photo as it was is kept, so "Undo" brings it back.
+| Enhance photos with AI: full 4:3 (the missing parts are drawn in), colour balance and quality, for one photo or all.
+| Each photo uses OpenAI credit. The photo as it was is kept, so "Undo" brings it back.
 */
 
 type Photo = { id: number; photo_type: string | null; image_url: string | null };
@@ -17,9 +17,9 @@ export default function PhotoEnhancer({ propertyId }: { propertyId: number }) {
   const [open, setOpen] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [enhanced, setEnhanced] = useState<number[]>([]);
+  const [tall, setTall] = useState<number[]>([]); // much of a tall photo's 4:3 has to be made up at the sides
   const [picked, setPicked] = useState<number[]>([]);
-  const [shape, setShape] = useState<Shape>("auto");
-  const [preview, setPreview] = useState<{ name: string; before: string; after: string } | null>(null);
+  const [results, setResults] = useState<{ id: number; name: string; before: string; after: string }[]>([]);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -54,42 +54,29 @@ export default function PhotoEnhancer({ propertyId }: { propertyId: number }) {
 
   const nameOf = (p: Photo) => p.photo_type ?? `Photo ${p.id}`;
   const chosen = photos.filter((p) => picked.includes(p.id));
+  const tallOnes = chosen.filter((p) => tall.includes(p.id));
   const undoable = chosen.filter((p) => enhanced.includes(p.id));
-
-  async function showPreview() {
-    const p = chosen[0];
-    if (!p) return;
-    setError("");
-    setMessage("");
-    setPreview(null);
-    setBusy("Making a preview…");
-    try {
-      const d = await call({ mode: "preview", photoId: p.id, shape });
-      setPreview({ name: nameOf(p), before: d.before, after: d.after });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "It did not work.");
-    } finally {
-      setBusy("");
-    }
-  }
 
   async function run(mode: "enhance" | "restore", list: Photo[]) {
     setError("");
     setMessage("");
-    setPreview(null);
+    setResults([]);
     const failed: string[] = [];
     let ok = 0;
-    for (const [i, p] of list.entries()) {
-      setBusy(`${mode === "enhance" ? "Enhancing" : "Undoing"} ${i + 1} of ${list.length}…`);
+    const show = () => setBusy(`${mode === "enhance" ? "AI is working" : "Undoing"}: ${ok + failed.length} of ${list.length} done…`);
+    show();
+    await fewAtATime(list, AT_ONCE, async (p) => {
       try {
-        await call({ mode, photoId: p.id, shape });
+        const d = await call({ mode, photoId: p.id });
         ok++;
+        if (mode === "enhance") setResults((cur) => [...cur, { id: p.id, name: nameOf(p), before: d.before, after: d.url }]);
       } catch (e) {
         failed.push(`${nameOf(p)} (${e instanceof Error ? e.message : "did not work"})`);
       }
-    }
+      show();
+    });
     setBusy("");
-    if (ok) setMessage(`${ok} photo${ok === 1 ? "" : "s"} ${mode === "enhance" ? "enhanced. Not happy? Tick it and press Undo." : "put back as before."}`);
+    if (ok) setMessage(`${ok} photo${ok === 1 ? "" : "s"} ${mode === "enhance" ? "enhanced by AI. Check each one below. Not happy? Tick it and press Undo." : "put back as before."}`);
     if (failed.length) setError(`Not done: ${failed.join(", ")}`);
     setPicked([]);
     // the listeners reload this panel and every photo card
@@ -101,13 +88,13 @@ export default function PhotoEnhancer({ propertyId }: { propertyId: number }) {
   return (
     <div className="mb-4">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className={btn} data-testid="enhance-open">
-        {open ? "Close" : "✨ Enhance photos (light, colour, 4:3)"}
+        {open ? "Close" : "✨ AI enhance photos (full 4:3)"}
       </button>
 
       {open && (
         <div className="mt-3 rounded-lg border bg-gray-50 p-4" data-testid="enhance-panel">
           <p className="text-sm text-gray-700">
-            Tick the photos, then press <b>Enhance</b>. It fixes dark photos, balances the colour, sharpens, and makes them 4:3. Nothing in the picture is added or removed, and you can undo it.
+            Tick the photos, then press <b>Enhance</b>. AI makes each photo a full 4:3 by drawing the missing floor, ceiling or sky, balances the colour and makes it clearer. You can undo it.
           </p>
 
           {photos.length === 0 ? (
@@ -135,6 +122,10 @@ export default function PhotoEnhancer({ propertyId }: { propertyId: number }) {
                         onError={(e) => {
                           if (e.currentTarget.src !== p.image_url) e.currentTarget.src = p.image_url!;
                         }}
+                        onLoad={(e) => {
+                          const isTall = e.currentTarget.naturalWidth < e.currentTarget.naturalHeight;
+                          setTall((cur) => (cur.includes(p.id) === isTall ? cur : isTall ? [...cur, p.id] : cur.filter((id) => id !== p.id)));
+                        }}
                         alt={nameOf(p)}
                         className="aspect-[4/3] w-full object-contain"
                       />
@@ -145,45 +136,40 @@ export default function PhotoEnhancer({ propertyId }: { propertyId: number }) {
                 })}
               </div>
 
-              <label htmlFor="enh-shape" className="mt-3 block text-sm font-semibold text-black">Shape</label>
-              <select
-                id="enh-shape"
-                value={shape}
-                disabled={Boolean(busy)}
-                onChange={(e) => {
-                  setShape(e.target.value as Shape);
-                  setPreview(null);
-                }}
-                className="mt-1 min-h-12 w-full rounded-lg border border-gray-300 bg-white px-3 text-base text-black sm:w-auto"
-              >
-                {SHAPES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-              </select>
-
+              {tallOnes.length > 0 && (
+                <p className="mt-3 text-sm font-semibold text-amber-800" data-testid="enhance-tall">
+                  Tall photo: {tallOnes.map(nameOf).join(", ")}. AI has to make up both sides, such as the house next door. Use a wide photo if you have one.
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" onClick={() => run("enhance", chosen)} disabled={Boolean(busy) || chosen.length === 0} className="min-h-12 rounded-lg bg-black px-5 text-sm font-semibold text-white disabled:opacity-40" data-testid="enhance-go">
                   {busy || (chosen.length ? `Enhance ${chosen.length} photo${chosen.length === 1 ? "" : "s"}` : "Enhance")}
                 </button>
-                <button type="button" onClick={showPreview} disabled={Boolean(busy) || chosen.length === 0} className={btn}>Preview first</button>
                 <button type="button" onClick={() => run("restore", undoable)} disabled={Boolean(busy) || undoable.length === 0} className={btn}>Undo</button>
               </div>
             </>
           )}
 
-          {preview && (
-            <div className="mt-3 grid gap-3 sm:grid-cols-2" data-testid="enhance-preview">
-              {([["Before", preview.before], ["After", preview.after]] as const).map(([label, src]) => (
-                <figure key={label}>
-                  <figcaption className="mb-1 text-xs font-semibold text-black">{label}: {preview.name}</figcaption>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src} alt={`${label}: ${preview.name}`} className="w-full rounded-lg border" />
-                </figure>
+          {error && <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p>}
+          {message && <p role="status" className="mt-3 text-sm font-semibold text-emerald-700">{message}</p>}
+          {results.length > 0 && (
+            <div className="mt-3 grid gap-4" data-testid="enhance-results">
+              {results.map((r) => (
+                <div key={r.id} className="grid grid-cols-2 items-start gap-2">
+                  {([["Before", r.before], ["After", r.after]] as const).map(([label, src]) => (
+                    <figure key={label}>
+                      <figcaption className="mb-1 text-xs font-semibold text-black">{label}: {r.name}</figcaption>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={src} alt={`${label}: ${r.name}`} className="w-full rounded-lg border" />
+                    </figure>
+                  ))}
+                </div>
               ))}
             </div>
           )}
-
-          {error && <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{error}</p>}
-          {message && <p role="status" className="mt-3 text-sm font-semibold text-emerald-700">{message}</p>}
-          <p className="mt-2 text-xs text-gray-500">Free: no AI credit is used. A very small photo gets clearer, but cannot become a sharp big one.</p>
+          <p className="mt-2 text-xs text-gray-500">
+            Uses OpenAI credit for each photo. About 1 minute for every 3 photos: keep this page open. AI can get small details wrong, so check each photo still shows the real property.
+          </p>
         </div>
       )}
     </div>

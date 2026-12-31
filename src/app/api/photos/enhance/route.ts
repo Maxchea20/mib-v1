@@ -2,19 +2,18 @@ import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/apiAuth";
 import { createClient } from "@/lib/supabase/server";
 import { BUCKET, CACHE_SECONDS, parsePhotoUrl } from "@/lib/photoSize";
-import { beforePath, cleanShape, versionOf } from "@/lib/enhancePhoto";
-import { renderEnhanced } from "@/lib/enhanceRender";
+import { beforePath, versionOf } from "@/lib/enhancePhoto";
+import { enhanceWithAi } from "@/lib/enhanceAi";
 import { downloadPhoto, saveAll, storageAdmin } from "@/lib/photoStore";
 import sharp from "sharp";
 
 /*
 |--------------------------------------------------------------------------
-| ENHANCE A PHOTO (light, colour balance, sharpness, 4:3). No AI, no cost.
+| ENHANCE A PHOTO WITH AI (full 4:3, colour balance, quality). Uses OpenAI credit.
 |--------------------------------------------------------------------------
 |
 |   mode "status"   which photos of the listing are enhanced now
-|   mode "preview"  the enhanced picture, nothing is saved
-|   mode "enhance"  saves it. The photo as it was is kept, and enhancing again starts from that one.
+|   mode "enhance"  makes it and saves it. The photo as it was is kept, and enhancing again starts from that one.
 |   mode "restore"  puts back the photo as it was before
 |
 | The photo is looked up by id for THIS listing, as the logged-in user (RLS applies).
@@ -23,7 +22,7 @@ import sharp from "sharp";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 const bad = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 const isId = (n: number) => Number.isSafeInteger(n) && n > 0;
@@ -41,7 +40,7 @@ export async function POST(request: Request) {
   const propertyId = Number(body.propertyId);
   if (!isId(propertyId)) return bad("Missing listing.");
   const mode = String(body.mode ?? "");
-  if (!["status", "preview", "enhance", "restore"].includes(mode)) return bad("Invalid request.");
+  if (!["status", "enhance", "restore"].includes(mode)) return bad("Invalid request.");
 
   const supabase = await createClient();
   const db = storageAdmin();
@@ -92,18 +91,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, url: await save(before, null) });
     }
 
+    if (!process.env.OPENAI_API_KEY) return bad("OpenAI is not set up on the server.", 500);
     const source = before ?? (await downloadPhoto(`${p.base}${p.path}${p.query}`));
-    const out = await renderEnhanced(source, cleanShape(body.shape));
-    if (mode === "preview") {
-      const small = (b: Buffer) => sharp(b, { failOn: "none" }).rotate().resize({ width: 1000, height: 1000, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
-      const [a, b] = await Promise.all([small(source), small(out.png)]);
-      const uri = (x: Buffer) => `data:image/jpeg;base64,${x.toString("base64")}`;
-      return NextResponse.json({ before: uri(a), after: uri(b) });
-    }
-    return NextResponse.json({ ok: true, url: await save(out.png, source, 0.88) });
+    const picture = await enhanceWithAi(source, process.env.OPENAI_API_KEY);
+
+    // the AI takes most of a minute: never write over a photo that was replaced or removed meanwhile
+    const { data: still } = await supabase.from("property_photos").select("image_url").eq("id", photoId).eq("property_id", propertyId).maybeSingle();
+    if (still?.image_url !== row.image_url) return bad("This photo was changed while the AI was working, so nothing was saved. Try again.", 409);
+    const url = await save(picture, source, 0.9);
+    const small = await sharp(source, { failOn: "none" }).rotate().resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+    return NextResponse.json({ ok: true, url, before: `data:image/jpeg;base64,${small.toString("base64")}` });
   } catch (e) {
     const message = e instanceof Error ? e.message : "Could not enhance the photo.";
     console.error("Enhance photo error:", message);
+    if (/timed out|timeout/i.test(message)) return bad("OpenAI took too long. Try this photo again.", 500);
+    if (/connection error/i.test(message)) return bad("Could not reach OpenAI. Try this photo again.", 500);
+    if (/quota|billing|credit/i.test(message)) return bad("Your OpenAI credit has run out. Top it up in OpenAI, then try again.", 500);
     return bad(message, 500);
   }
 }
