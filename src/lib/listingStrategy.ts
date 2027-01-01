@@ -89,6 +89,35 @@ export const STRATEGY_SCHEMA = {
 
 export type Strategy = { report: string; caption: string; photoUrls: string[] };
 
+type PostListing = { price?: unknown; area?: unknown; city?: unknown; title?: unknown };
+
+/** Letters and digits only (no spaces or emoji). Chinese says the same in far fewer characters. */
+const MIN_POST: Record<CaptionLang, number> = { en: 180, ms: 180, zh: 80 };
+
+/** True when the price is written in the post: RM800,000, RM 800000, RM800k, RM1.2 million, RM1.2 juta or 80万. */
+function hasPrice(text: string, price: number): boolean {
+  const near = (v: number) => Math.abs(v - price) < 1;
+  const units: Record<string, number> = { k: 1e3, m: 1e6, mil: 1e6, million: 1e6, juta: 1e6, ribu: 1e3, "万": 1e4, "千": 1e3 };
+  for (const m of text.replace(/(\d),(?=\d{3})/g, "$1").matchAll(/(\d+(?:\.\d+)?)\s*(million|mil|juta|ribu|k|m|万|千)?/gi)) {
+    const n = Number(m[1]);
+    if (near(n) || (m[2] && near(n * units[m[2].toLowerCase()]))) return true;
+  }
+  return false;
+}
+
+/** What is wrong with a post the AI says is finished, or null when it is fine. "short" means it must not be shown. */
+export function postProblem(caption: string, lang: CaptionLang, listing: PostListing): { short: boolean; missing: string[] } | null {
+  const short = (caption.match(/[\p{L}\p{N}]/gu) ?? []).length < MIN_POST[lang];
+  const missing: string[] = [];
+  const price = Number(listing.price);
+  if (Number.isFinite(price) && price > 0 && !hasPrice(caption, price)) missing.push("price");
+  const places = [listing.area, listing.city, String(listing.title ?? "").split("|")[0]].join(" ").match(/\p{L}{4,}/gu) ?? [];
+  const lower = caption.toLowerCase();
+  const zhPlace = lang === "zh" && /怡保|霹雳/.test(caption);
+  if (places.length > 0 && !zhPlace && !places.some((w) => lower.includes(w.toLowerCase()))) missing.push("location");
+  return short || missing.length > 0 ? { short, missing } : null;
+}
+
 /** Reads the AI's answer. Photo numbers that do not exist are dropped. Throws if there is no report or caption. */
 export function readStrategy(text: string, photos: AnalysisPhoto[]): Strategy {
   const data = JSON.parse(text);

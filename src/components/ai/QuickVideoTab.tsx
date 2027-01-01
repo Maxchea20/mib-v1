@@ -44,6 +44,12 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
   const [showInfo, setShowInfo] = useState(true);
   const [hook, setHook] = useState<HookStyle>("question");
   const [hookEdit, setHookEdit] = useState<string | null>(null);
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const [seenIdeas, setSeenIdeas] = useState<string[]>([]);
+  const [ideasBusy, setIdeasBusy] = useState(false);
+  const [ideasError, setIdeasError] = useState("");
+  // Changes whenever the ideas are cleared, so a slow answer in the old language is ignored.
+  const ideasRun = useRef(0);
   const [chosen, setChosen] = useState<number[]>(() => photos.slice(0, 8).map((p) => p.id));
   const [labels, setLabels] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
@@ -66,6 +72,50 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
 
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const labelOf = (p: Photo) => labels[p.id] ?? defaultLabel(p.photo_type, lang);
+
+  function clearIdeas() {
+    ideasRun.current += 1;
+    setIdeas([]);
+    setSeenIdeas([]);
+    setIdeasBusy(false);
+    setIdeasError("");
+  }
+
+  function pickLang(next: VideoLang) {
+    setLang(next);
+    setLabels({});
+    setHookEdit(null);
+    clearIdeas();
+  }
+
+  /** Ideas may contain the price, so a picked one is dropped when the price is switched on or off. */
+  function pickShowPrice(next: boolean) {
+    setShowPrice(next);
+    if (hookEdit !== null && seenIdeas.includes(hookEdit)) setHookEdit(null);
+    clearIdeas();
+  }
+
+  async function getIdeas() {
+    const run = ++ideasRun.current;
+    setIdeasBusy(true);
+    setIdeasError("");
+    try {
+      const res = await fetch("/api/ai/hook-ideas", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ listingId: listing.id, lang, showPrice, seen: seenIdeas }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (run !== ideasRun.current) return;
+      if (!res.ok || !Array.isArray(data.hooks)) throw new Error(data.error || "Could not get hook ideas.");
+      setIdeas(data.hooks);
+      setSeenIdeas((cur) => [...cur, ...data.hooks]);
+    } catch (e) {
+      if (run === ideasRun.current) setIdeasError(e instanceof Error ? e.message : "Could not get hook ideas.");
+    } finally {
+      if (run === ideasRun.current) setIdeasBusy(false);
+    }
+  }
 
   async function loadPast() {
     const { data } = await supabase
@@ -274,9 +324,9 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
       <div className={box}>
         <p className={cap}>Text on the video</p>
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="Video language">
-          <button type="button" onClick={() => { setLang("en"); setLabels({}); setHookEdit(null); }} aria-pressed={lang === "en"} className={seg(lang === "en")}>English</button>
-          <button type="button" onClick={() => { setLang("ms"); setLabels({}); setHookEdit(null); }} aria-pressed={lang === "ms"} className={seg(lang === "ms")}>BM</button>
-          <button type="button" onClick={() => { setLang("zh"); setLabels({}); setHookEdit(null); }} aria-pressed={lang === "zh"} className={seg(lang === "zh")}>中文</button>
+          <button type="button" onClick={() => pickLang("en")} aria-pressed={lang === "en"} className={seg(lang === "en")}>English</button>
+          <button type="button" onClick={() => pickLang("ms")} aria-pressed={lang === "ms"} className={seg(lang === "ms")}>BM</button>
+          <button type="button" onClick={() => pickLang("zh")} aria-pressed={lang === "zh"} className={seg(lang === "zh")}>中文</button>
         </div>
         <p className={`${cap} mt-4`}>Hook (the first 2 seconds)</p>
         <div className="grid grid-cols-4 gap-2" role="group" aria-label="Hook style">
@@ -296,6 +346,32 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
               className="mt-2 min-h-12 w-full rounded border border-stone-300 px-3 text-base"
             />
             <p className="text-xs text-stone-500">Written from this listing&apos;s own details. You can change the words. It replaces the title card at the start.{hook === "price" && !showPrice ? " Price style needs “Show the price” turned on, so a question is used instead." : ""}</p>
+            <button
+              type="button"
+              onClick={getIdeas}
+              disabled={ideasBusy}
+              data-testid="hook-ideas-go"
+              className="mt-2 min-h-12 w-full rounded-lg border border-stone-300 bg-white px-4 text-sm font-bold text-stone-800 disabled:opacity-50"
+            >
+              {ideasBusy ? "Thinking… about 10 seconds" : ideas.length > 0 ? "✨ Give me 5 more" : "✨ Give me hook ideas"}
+            </button>
+            {ideasError && <p role="alert" className="mt-2 text-sm font-semibold text-red-800">{ideasError}</p>}
+            {ideas.length > 0 && (
+              <div className="mt-2 space-y-2" role="group" aria-label="Hook ideas" data-testid="hook-ideas">
+                <p className="text-xs text-stone-500">Tap one to use it. You can still change the words above.</p>
+                {ideas.map((idea) => (
+                  <button
+                    key={idea}
+                    type="button"
+                    onClick={() => setHookEdit(idea)}
+                    aria-pressed={hookEdit === idea}
+                    className={`min-h-12 w-full rounded-lg border px-3 py-2 text-left text-base ${hookEdit === idea ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white text-stone-800"}`}
+                  >
+                    {idea}
+                  </button>
+                ))}
+              </div>
+            )}
           </>
         )}
         <p className={`${cap} mt-4`}>Vertical photos</p>
@@ -336,7 +412,7 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
         </p>
         <p className="text-xs text-stone-500">The photos come first and stay on screen longer; the facts and loan cards come at the end.</p>
         <label className="mt-3 flex min-h-12 cursor-pointer items-center gap-3 text-sm font-bold">
-          <input type="checkbox" checked={showPrice} onChange={(e) => setShowPrice(e.target.checked)} className="h-5 w-5 accent-[var(--copper)]" />
+          <input type="checkbox" checked={showPrice} onChange={(e) => pickShowPrice(e.target.checked)} className="h-5 w-5 accent-[var(--copper)]" />
           Show the price on the video
         </label>
         <label className="flex min-h-12 cursor-pointer items-center gap-3 text-sm font-bold">

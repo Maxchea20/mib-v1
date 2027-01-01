@@ -584,6 +584,7 @@ export default function MarketingListingSelector({
       }
 
       setContent(data.content);
+      if (data.note) setError(data.note);
 
       if (data.photoUrls.length > 0) {
         setSelectedPhotos(data.photoUrls);
