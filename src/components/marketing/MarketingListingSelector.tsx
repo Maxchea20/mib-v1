@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
 import { coverPhotoMap } from "@/lib/photoTemplates";
 import { supabase } from "@/lib/supabase";
+import { bestGroups, usualViews, type GroupScore } from "@/lib/bestGroups";
 import { applyList, cleanListName, languageLabel, languageMatches, type GroupList } from "@/lib/groupLists";
 
 type FacebookGroup = {
@@ -463,6 +464,41 @@ export default function MarketingListingSelector({
 
   const clearGroups = () => {
     setSelectedGroupIds([]);
+    setBestMessage("");
+  };
+
+  // The usual views of a post in each group (see lib/bestGroups.ts).
+  const [scores, setScores] = useState<GroupScore[] | null>(null);
+  const [bestMessage, setBestMessage] = useState("");
+
+  useEffect(() => {
+    if (platform !== "group") return;
+    let alive = true;
+    supabase.rpc("facebook_group_scores").then(({ data, error: scoreError }) => {
+      if (alive && !scoreError) setScores((data ?? []) as GroupScore[]);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [platform]);
+
+  const views = useMemo(() => usualViews(scores ?? [], postAs), [scores, postAs]);
+
+  const selectBestGroups = () => {
+    const ids = bestGroups(filteredGroups.filter((g) => freeGroupIds.has(g.id)).map((g) => g.id), views, MAX_GROUPS);
+    if (ids.length === 0) {
+      setBestMessage(
+        views.size === 0
+          ? `There are not enough view records for ${postAs === "page" ? "your page" : "your profile"} yet.`
+          : "None of the groups shown has view records and is free for this listing."
+      );
+      return;
+    }
+    setSelectedGroupIds(ids);
+    const count = (id: string) => (views.get(id) ?? 0).toLocaleString("en-MY");
+    setBestMessage(
+      `Ticked the best ${ids.length} free group${ids.length === 1 ? "" : "s"}. A post there usually gets ${count(ids[ids.length - 1])} to ${count(ids[0])} views.`
+    );
   };
 
   /*
@@ -1179,7 +1215,7 @@ export default function MarketingListingSelector({
                     key={value}
                     type="button"
                     aria-pressed={postAs === value}
-                    onClick={() => setPostAs(value)}
+                    onClick={() => { setPostAs(value); setBestMessage(""); }}
                     disabled={posting}
                     className={`px-4 py-2 rounded-lg border text-sm font-medium ${postAs === value ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700"}`}
                   >
@@ -1366,7 +1402,16 @@ export default function MarketingListingSelector({
                   groups
                 </span>
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+
+                  <button
+                    type="button"
+                    onClick={selectBestGroups}
+                    disabled={posting || scores === null}
+                    className="text-xs bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white px-3 py-1.5 rounded"
+                  >
+                    ⭐ Select best {MAX_GROUPS}
+                  </button>
 
                   <button
                     type="button"
@@ -1402,6 +1447,10 @@ export default function MarketingListingSelector({
                 </div>
 
               </div>
+
+              {bestMessage && (
+                <p className="mb-3 text-xs text-gray-600" role="status" data-testid="best-groups">{bestMessage}</p>
+              )}
 
               {/* GROUP LIST */}
 
@@ -1471,6 +1520,7 @@ export default function MarketingListingSelector({
                                 group.region.slice(
                                   1
                                 )}
+                              {views.has(group.id) ? ` • 👁 usually ${views.get(group.id)!.toLocaleString("en-MY")} views` : ""}
                             </p>
 
                           </div>
