@@ -67,7 +67,7 @@ export default async function ListingProfilePage({ params }: Props) {
         </div>
         <div className="p-4 sm:p-5 md:p-6">
           <h1 className="text-2xl sm:text-3xl font-bold text-stone-900 leading-tight break-words">
-            {listing.headline || listing.title || "-"}
+            {listing.title || listing.headline || "-"}
           </h1>
           <p className="text-2xl sm:text-3xl font-bold text-emerald-700 mt-2">
             RM {listing.price !== null && listing.price !== undefined ? Number(listing.price).toLocaleString() : "-"}
@@ -122,7 +122,7 @@ export default async function ListingProfilePage({ params }: Props) {
             <div className="bg-white border rounded-xl shadow-sm p-4 sm:p-6">
               <h2 className="text-xl sm:text-2xl font-bold text-stone-900 mb-4">General Information</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
-                <Field label="Headline" value={listing.headline || listing.title} />
+                <Field label="iProperty headline" value={listing.headline} />
                 <Field label="Listing Agent" value={listing.listing_agent} />
                 <Field label="Category" value={listing.category} />
                 <Field label="Purpose" value={listing.purpose} />

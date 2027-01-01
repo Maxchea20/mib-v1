@@ -338,7 +338,7 @@ const placeFor = (l: Listing, lang: VideoLang) => (lang === "zh" ? placeOf(l).sp
 export function openingCopy(l: Listing, lang: VideoLang, showPrice: boolean): OpeningCopy {
   const rent = l.purpose === "For Rent";
   const tag = lang === "zh" ? (rent ? "出租" : "出售") : lang === "ms" ? (rent ? "DISEWA" : "DIJUAL") : rent ? "FOR RENT" : "FOR SALE";
-  const raw = (l.headline || l.title || "").replace(/\s+/g, " ").trim();
+  const raw = (l.title || l.headline || "").replace(/\s+/g, " ").trim();
   const title = Array.from(raw || typeLabel(l, lang)).slice(0, 48).join("");
   const sub = [showPrice ? priceText(l, lang) : "", placeFor(l, lang)].filter(Boolean).join(lang === "zh" ? "  ｜  " : "  ·  ");
   return { tag, title, sub };

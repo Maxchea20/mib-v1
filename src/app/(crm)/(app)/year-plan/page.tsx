@@ -23,7 +23,7 @@ export default async function YearPlanPage({ searchParams }: Props) {
 
   const listings: PlanListingRow[] = (data ?? []).map((r) => ({
     id: r.id,
-    title: r.headline || r.title || `Listing ${r.id}`,
+    title: r.title || r.headline || `Listing ${r.id}`,
     category: r.category ?? null,
     purpose: r.purpose ?? null,
     price: r.price ?? null,

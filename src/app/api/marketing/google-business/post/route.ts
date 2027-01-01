@@ -107,7 +107,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const title = String(listing.headline || listing.title || "").trim();
+    const title = String(listing.title || listing.headline || "").trim();
     if (!title) {
       return NextResponse.json(
         { success: false, error: "Listing has no title." },

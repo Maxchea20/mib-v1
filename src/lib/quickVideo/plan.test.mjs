@@ -237,3 +237,7 @@ test("the facts are added to the photo scenes of the timeline", () => {
   const t = buildTimeline(4, [], { length: "auto", facts: false, infos });
   assert.deepEqual(t.filter((s) => s.kind === "photo").map((s) => s.info?.label), ["Built-up", "Bedrooms", "Bathrooms"]);
 });
+
+test("the opening title is the listing name, not the iProperty headline", () => {
+  assert.equal(openingCopy(L({ title: "Lahat Factory", headline: "40ft Ceiling, Fully Covered" }), "en", true).title, "Lahat Factory");
+});

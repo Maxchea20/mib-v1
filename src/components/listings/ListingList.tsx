@@ -161,7 +161,7 @@ export default function ListingList({ listings }: Props) {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-xl font-bold text-slate-900">
-                        {listing.headline || listing.title || "-"}
+                        {listing.title || listing.headline || "-"}
                       </h2>
                       {listing.status && <Badge status={listing.status}>{listing.status}</Badge>}
                     </div>
@@ -219,7 +219,7 @@ export default function ListingList({ listings }: Props) {
                     className="relative z-20 flex-shrink-0"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <ListingMenu id={listing.id} title={listing.headline || listing.title} />
+                    <ListingMenu id={listing.id} title={listing.title || listing.headline} />
                   </div>
                 </div>
 

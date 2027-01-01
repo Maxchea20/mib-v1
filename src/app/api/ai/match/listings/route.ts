@@ -45,7 +45,7 @@ export async function POST(request: Request) {
             const urls = orderedPhotoUrls(p.category, photos);
             const listing = {
               id: p.id,
-              title: p.headline || p.title || `Listing ${p.id}`,
+              title: p.title || p.headline || `Listing ${p.id}`,
               area: p.area ?? null,
               city: p.city ?? null,
               price: p.price ?? null,
