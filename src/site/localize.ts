@@ -45,9 +45,12 @@ const VALUES: Record<string, Pair> = {
   // tenure
   "freehold": { ms: "Pegangan Bebas", zh: "永久地契" },
   "leasehold": { ms: "Pegangan Pajakan", zh: "租赁地契" },
+  "malay reserve land": { ms: "Tanah Rizab Melayu", zh: "马来保留地" },
+  "private lease scheme": { ms: "Skim Pajakan Persendirian", zh: "私人租赁计划" },
   // title type
   "strata": { ms: "Strata", zh: "分层地契" },
   "individual": { ms: "Individu", zh: "独立地契" },
+  "master": { ms: "Hak Milik Induk", zh: "总地契" },
   "master title": { ms: "Hak Milik Induk", zh: "总地契" },
   // furnishing
   "fully furnished": { ms: "Berperabot penuh", zh: "家具齐全" },
@@ -64,6 +67,7 @@ const VALUES: Record<string, Pair> = {
   "north west": { ms: "Barat Laut", zh: "西北" },
   // land type
   "agricultural": { ms: "Pertanian", zh: "农业" },
+  "agricultural land": { ms: "Tanah pertanian", zh: "农业用地" },
   "agriculture land": { ms: "Tanah pertanian", zh: "农业用地" },
   "commercial": { ms: "Komersial", zh: "商业" },
   "commercial land": { ms: "Tanah komersial", zh: "商业用地" },

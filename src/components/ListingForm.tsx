@@ -2,7 +2,53 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { CITIES, TOWNSHIPS_BY_CITY } from "@/lib/townshipsByCity";
+import {
+  LAND_TITLE_TYPES,
+  LAND_TYPES,
+  STATES,
+  SUB_TYPES,
+  TENURES,
+  TITLE_TYPES,
+  UNIT_TYPES,
+  checkLocation,
+  checkType,
+  citiesOf,
+  citiesWithTownship,
+  hasLandTitle,
+  hasUnitType,
+  landArea,
+  landTypeName,
+  townshipsOf,
+  typeOnIproperty,
+} from "@/lib/iproperty/choices.mjs";
+
+/*
+| iProperty is the master: every choice below is iProperty's own word. An older saved value that iProperty does
+| not have stays visible, marked, until it is changed.
+*/
+function ChoiceSelect({ label, value, options, onChange }: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+}) {
+  return (
+    <select
+      aria-label={label}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full border rounded p-2 text-black"
+    >
+      <option value="">{label}</option>
+      {options.map((name) => (
+        <option key={name} value={name}>{name}</option>
+      ))}
+      {value && !options.includes(value) && (
+        <option value={value}>{value} (not on iProperty)</option>
+      )}
+    </select>
+  );
+}
 
 type Props = {
   mode: "create" | "edit";
@@ -177,42 +223,51 @@ export default function ListingForm({
       return;
     }
 
-    if (matches.length === 1) {
-      setPostalCode(matches[0].postal_code);
-      if (matches[0].city) setCity(matches[0].city);
-    }
+    if (matches.length === 1) setPostalCode(matches[0].postal_code);
   }
 
-  /*
-  | Township suggestions follow the chosen city: the iProperty list for
-  | that city, plus any township remembered for it from saved listings.
-  */
-  const townshipSuggestions = Array.from(
-    new Set([
-      ...(TOWNSHIPS_BY_CITY[city] ?? []),
-      ...townshipRows
-        .filter(
-          (r) =>
-            city &&
-            r.city.toLowerCase() === city.toLowerCase()
-        )
-        .map((r) => r.label),
-    ])
-  );
+  // What iProperty says about the state, city and township as they stand now.
+  const townships: string[] | null = townshipsOf(state, city);
+  const place = checkLocation({ state, city, area });
+  const placeChanged =
+    mode === "create" ||
+    state !== (listing?.state ?? "") ||
+    city !== (listing?.city ?? "") ||
+    area !== (listing?.area ?? "");
 
-  const townshipOnIproperty = (TOWNSHIPS_BY_CITY[city] ?? []).some(
-    (name) => name.toLowerCase() === area.trim().toLowerCase()
-  );
+  function handleStateChange(value: string) {
+    setState(value);
+    if (city && !citiesOf(value).includes(city)) setCity("");
+  }
 
   function handleTownshipChange(value: string) {
-    setArea(value);
-    applyTownshipMemory(value, city);
+    const exact = (townships ?? []).find(
+      (name) => name.toLowerCase() === value.trim().toLowerCase()
+    );
+    const next = exact ?? value;
+    setArea(next);
+    let inCity = city;
+    if (!city && !citiesOf(state).includes(next)) {
+      const homes = citiesWithTownship(state, next);
+      if (homes.length === 1) {
+        inCity = homes[0];
+        setCity(inCity);
+      }
+    }
+    applyTownshipMemory(next, inCity);
   }
 
   function handleCityChange(value: string) {
     setCity(value);
-
     if (area.trim()) applyTownshipMemory(area, value);
+  }
+
+  function applyFix(fix: { city?: string; area?: string }) {
+    if (fix.area !== undefined) setArea(fix.area);
+    if (fix.city) {
+      setCity(fix.city);
+      applyTownshipMemory(fix.area ?? area, fix.city);
+    }
   }
 
   const [landSize, setLandSize] =
@@ -330,18 +385,33 @@ export default function ListingForm({
 
   const [landType, setLandType] =
     useState(
-      listing?.land_type ??
-      ""
+      landTypeName(listing?.land_type)
     );
 
-  // iProperty "Land title type" for Industrial Land (Industrial category).
-  const [landTitleType, setLandTitleType] =
-    useState(
-      listing?.property_sub_type ===
-        "Industrial Land"
-        ? listing?.land_type ?? "Industrial"
-        : "Industrial"
-    );
+  // iProperty asks for a "Land title type" on land listings (Bungalow, Commercial and Industrial Land here).
+  const [landTitleType, setLandTitleType] = useState<string>(
+    listing?.category !== "Land" ? listing?.land_type ?? "" : ""
+  );
+  const shownType = typeOnIproperty({
+    category,
+    property_type: propertyType,
+    property_sub_type: propertySubType,
+    land_type: landTitleType,
+  });
+  const withUnitType = category !== "Land" && hasUnitType(propertySubType);
+  const subTypes: string[] =
+    (SUB_TYPES[category as keyof typeof SUB_TYPES] as Record<string, string[]> | undefined)?.[propertyType] ?? [];
+  const typeProblems: string[] = checkType({
+    category,
+    property_type: propertyType,
+    property_sub_type: propertySubType,
+    unit_type: unitType,
+    land_type: landType,
+    tenure,
+    title_type: titleType,
+  });
+  const withLandTitle = category !== "Land" && hasLandTitle(propertySubType);
+
 
   /*
   |--------------------------------------------------------------------------
@@ -364,6 +434,14 @@ export default function ListingForm({
     if (!price) {
       alert(
         "Please enter price."
+      );
+      return;
+    }
+
+    // A location iProperty does not have cannot be saved as new; an older one can stay while other things change.
+    if (placeChanged && !place.ok) {
+      alert(
+        `${place.problems.join(" ")} iProperty must have the same location.`
       );
       return;
     }
@@ -428,7 +506,8 @@ export default function ListingForm({
 
       land_size:
         category ===
-        "Commercial"
+          "Commercial" &&
+        !withLandTitle
           ? null
           : landSize.trim() ||
             null,
@@ -456,7 +535,7 @@ export default function ListingForm({
         null,
 
       unit_type:
-        unitType.trim() ||
+        (withUnitType && unitType.trim()) ||
         null,
 
       /*
@@ -711,12 +790,9 @@ export default function ListingForm({
         "Land"
           ? landType ||
             null
-          : category ===
-              "Industrial" &&
-            propertySubType ===
-              "Industrial Land"
-            ? landTitleType ||
-              "Industrial"
+          : withLandTitle
+            ? shownType.landTitle ||
+              null
             : null,
     };
 
@@ -1170,103 +1246,14 @@ export default function ListingForm({
           Location
         </h3>
 
-        <select
-          value={state}
-          onChange={(e) =>
-            setState(
-              e.target.value
-            )
-          }
-          className={
-            inputClass
-          }
-        >
-          <option value="">
-            State
-          </option>
+        <ChoiceSelect label="State" value={state} options={STATES} onChange={handleStateChange} />
 
-          <option>
-            Perak
-          </option>
-
-          <option>
-            Selangor
-          </option>
-
-          <option>
-            Kuala Lumpur
-          </option>
-
-          <option>
-            Penang
-          </option>
-
-          <option>
-            Johor
-          </option>
-
-          <option>
-            Kedah
-          </option>
-
-          <option>
-            Kelantan
-          </option>
-
-          <option>
-            Melaka
-          </option>
-
-          <option>
-            Negeri Sembilan
-          </option>
-
-          <option>
-            Pahang
-          </option>
-
-          <option>
-            Perlis
-          </option>
-
-          <option>
-            Sabah
-          </option>
-
-          <option>
-            Sarawak
-          </option>
-
-          <option>
-            Terengganu
-          </option>
-        </select>
-
-        <select
+        <ChoiceSelect
+          label={state ? "City" : "City (pick state first)"}
           value={city}
-          onChange={(e) =>
-            handleCityChange(
-              e.target.value
-            )
-          }
-          className={
-            inputClass
-          }
-        >
-          <option value="">
-            City
-          </option>
-
-          {CITIES.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-
-          {city && !CITIES.includes(city) && (
-            <option value={city}>{city}</option>
-          )}
-        </select>
+          options={citiesOf(state)}
+          onChange={handleCityChange}
+        />
 
         {/* ================================================================ */}
         {/* TOWNSHIP */}
@@ -1275,31 +1262,50 @@ export default function ListingForm({
         <input
           type="text"
           list="township-options"
-          placeholder={city ? "Township" : "Township (pick city first)"}
+          aria-label="Township"
+          placeholder={
+            !city
+              ? "Township (pick city first)"
+              : townships?.length === 0
+                ? `iProperty has no townships for ${city}`
+                : "Township (type to search, then pick)"
+          }
           value={area}
-          onChange={(e) =>
-            handleTownshipChange(
-              e.target.value
-            )
-          }
-          className={
-            inputClass
-          }
+          onChange={(e) => handleTownshipChange(e.target.value)}
+          className={inputClass}
           autoComplete="off"
         />
 
         <datalist id="township-options">
-          {townshipSuggestions.map((name) => (
+          {(townships ?? []).map((name) => (
             <option key={name} value={name} />
           ))}
         </datalist>
 
-        {city && area.trim() && !townshipOnIproperty && (
-          <p className="text-sm text-amber-700">
-            {townshipSuggestions.length === 0
-              ? `iProperty has no townships for ${city}.`
-              : `"${area.trim()}" is not on iProperty's list for ${city}.`}{" "}
-            MIB Desktop will tick &quot;My listing is not in any township&quot;.
+        {(city || area.trim()) && !place.ok && (
+          <div role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            {place.problems.join(" ")}
+            {place.fix && (
+              <button
+                type="button"
+                onClick={() => applyFix(place.fix!)}
+                className="ml-2 rounded bg-amber-700 px-3 py-1 font-medium text-white"
+              >
+                Use {place.fix.area || place.fix.city}
+              </button>
+            )}
+          </div>
+        )}
+
+        {place.ok && place.unread && area.trim() && (
+          <p className="text-sm text-slate-600">
+            {state}&apos;s townships are not in the CRM yet. Type it exactly as iProperty writes it; Becky stops if it is different.
+          </p>
+        )}
+
+        {place.ok && city && !area.trim() && (
+          <p className="text-sm text-slate-600">
+            With no township, iProperty will show &quot;My listing is not in any township&quot;.
           </p>
         )}
 
@@ -1348,440 +1354,43 @@ export default function ListingForm({
         </h4>
 
         {/* ================================================================ */}
-        {/* RESIDENTIAL CLASSIFICATION */}
+        {/* TYPE, SUB TYPE AND UNIT TYPE */}
         {/* ================================================================ */}
 
-        {category ===
-          "Residential" && (
+        {category !== "Land" && (
           <>
-
-            <select
-              value={
-                propertyType
-              }
-              onChange={(e) => {
-
-                setPropertyType(
-                  e.target.value
-                );
-
-                setPropertySubType(
-                  ""
-                );
-
+            <ChoiceSelect
+              label="Property Type"
+              value={propertyType}
+              options={Object.keys(SUB_TYPES[category as keyof typeof SUB_TYPES] ?? {})}
+              onChange={(value) => {
+                setPropertyType(value);
+                setPropertySubType("");
               }}
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Type
-              </option>
+            />
 
-              <option>
-                Bungalow / Villa
-              </option>
-
-              <option>
-                Semi-Detached House
-              </option>
-
-              <option>
-                Terrace / Link House
-              </option>
-
-              <option>
-                Condominium
-              </option>
-            </select>
-
-            {propertyType ===
-              "Semi-Detached House" && (
-
-              <select
-                value={
-                  propertySubType
-                }
-                onChange={(e) =>
-                  setPropertySubType(
-                    e.target.value
-                  )
-                }
-                className={
-                  inputClass
-                }
-              >
-                <option value="">
-                  Property Sub Type
-                </option>
-
-                <option>
-                  Semi-Detached House
-                </option>
-
-                <option>
-                  Cluster House
-                </option>
-              </select>
-
+            {propertyType === "Condominium" ? (
+              <p className="text-sm text-slate-600">
+                iProperty takes a condominium from its building name, so Becky cannot post it yet.
+              </p>
+            ) : (
+              propertyType && (
+                <ChoiceSelect
+                  label="Property Sub Type"
+                  value={propertySubType}
+                  options={subTypes}
+                  onChange={(value) => {
+                    setPropertySubType(value);
+                    setLandTitleType("");
+                    if (!hasUnitType(value)) setUnitType("");
+                  }}
+                />
+              )
             )}
 
-            {propertyType ===
-              "Bungalow / Villa" && (
-
-              <select
-                value={
-                  propertySubType
-                }
-                onChange={(e) =>
-                  setPropertySubType(
-                    e.target.value
-                  )
-                }
-                className={
-                  inputClass
-                }
-              >
-                <option value="">
-                  Property Sub Type
-                </option>
-
-                <option>
-                  Bungalow
-                </option>
-
-                <option>
-                  Zero-Lot Bungalow
-                </option>
-
-                <option>
-                  Link Bungalow
-                </option>
-
-                <option>
-                  Bungalow Land
-                </option>
-
-                <option>
-                  Twin Villas
-                </option>
-
-              </select>
-
+            {withUnitType && (
+              <ChoiceSelect label="Property Unit Type" value={unitType} options={UNIT_TYPES} onChange={setUnitType} />
             )}
-
-            {propertyType ===
-  "Terrace / Link House" && (
-
-  <select
-    value={
-      propertySubType
-    }
-    onChange={(e) =>
-      setPropertySubType(
-        e.target.value
-      )
-    }
-    className={
-      inputClass
-    }
-  >
-    <option value="">
-      Property Sub Type
-    </option>
-
-    <option>
-      Terrace House
-    </option>
-
-    <option>
-      1-storey Terraced House
-    </option>
-
-    <option>
-      1.5-storey Terraced House
-    </option>
-
-    <option>
-      2-storey Terrace House
-    </option>
-
-    <option>
-      2.5-storey Terraced House
-    </option>
-
-    <option>
-      3-storey Terraced House
-    </option>
-
-    <option>
-      3.5-storey Terraced House
-    </option>
-
-    <option>
-      4-storey Terraced House
-    </option>
-
-    <option>
-      4.5-storey Terraced House
-    </option>
-
-    <option>
-      Townhouse
-    </option>
-
-  </select>
-)}
-
-            <select
-              value={
-                unitType
-              }
-              onChange={(e) =>
-                setUnitType(
-                  e.target.value
-                )
-              }
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Unit Type
-              </option>
-
-              <option>
-                Intermediate
-              </option>
-
-              <option>
-                Corner Lot
-              </option>
-
-              <option>
-                End Lot
-              </option>
-
-              <option>
-                Duplex
-              </option>
-
-              <option>
-                Triplex
-              </option>
-
-              <option>
-                Penthouse
-              </option>
-
-              <option>
-                Studio
-              </option>
-
-              <option>
-                Soho
-              </option>
-
-              <option>
-                Loft
-              </option>
-
-              <option>
-                Dual Key
-              </option>
-
-              <option>
-                Ground Floor Unit
-              </option>
-
-              <option>
-                Garden Unit
-              </option>
-
-              <option>
-                Prefer not to say
-              </option>
-            </select>
-
-          </>
-        )}
-
-        {/* ================================================================ */}
-        {/* COMMERCIAL CLASSIFICATION */}
-        {/* ================================================================ */}
-
-        {category ===
-          "Commercial" && (
-          <>
-
-            <select
-              value={
-                propertyType
-              }
-              onChange={(e) => {
-
-                setPropertyType(
-                  e.target.value
-                );
-
-                setPropertySubType(
-                  ""
-                );
-
-              }}
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Type
-              </option>
-
-              <option>
-                Commercial
-              </option>
-            </select>
-
-            <select
-              value={
-                propertySubType
-              }
-              onChange={(e) =>
-                setPropertySubType(
-                  e.target.value
-                )
-              }
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Sub Type
-              </option>
-
-              <option>
-                Office
-              </option>
-
-              <option>
-                Shop
-              </option>
-
-              <option>
-                Shop / Office
-              </option>
-
-              <option>
-                Retail Space
-              </option>
-
-              <option>
-                Retail Office
-              </option>
-
-              <option>
-                Sofo
-              </option>
-
-              <option>
-                Soho
-              </option>
-
-              <option>
-                Sovo
-              </option>
-
-              <option>
-                Commercial bungalow
-              </option>
-
-              <option>
-                Commercial semi-D
-              </option>
-
-              <option>
-                Hotel / Resort
-              </option>
-
-              <option>
-                Commercial Land
-              </option>
-            </select>
-
-            <select
-              value={
-                unitType
-              }
-              onChange={(e) =>
-                setUnitType(
-                  e.target.value
-                )
-              }
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Unit Type
-              </option>
-
-              <option>
-                Intermediate
-              </option>
-
-              <option>
-                Corner Lot
-              </option>
-
-              <option>
-                End Lot
-              </option>
-
-              <option>
-                Duplex
-              </option>
-
-              <option>
-                Triplex
-              </option>
-
-              <option>
-                Penthouse
-              </option>
-
-              <option>
-                Studio
-              </option>
-
-              <option>
-                Soho
-              </option>
-
-              <option>
-                Sovo
-              </option>
-
-              <option>
-                Loft
-              </option>
-
-              <option>
-                Dual Key
-              </option>
-
-              <option>
-                Ground Floor Unit
-              </option>
-
-              <option>
-                Garden Unit
-              </option>
-
-              <option>
-                Prefer not to say
-              </option>
-            </select>
-
           </>
         )}
 
@@ -1789,84 +1398,8 @@ export default function ListingForm({
         {/* INDUSTRIAL CLASSIFICATION */}
         {/* ================================================================ */}
 
-        {category ===
-          "Industrial" && (
+        {category === "Industrial" && (
           <>
-
-            <select
-              value={
-                propertyType
-              }
-              onChange={(e) => {
-
-                setPropertyType(
-                  e.target.value
-                );
-
-                setPropertySubType(
-                  ""
-                );
-
-              }}
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Type
-              </option>
-
-              <option>
-                Industrial
-              </option>
-            </select>
-
-            <select
-              value={
-                propertySubType
-              }
-              onChange={(e) =>
-                setPropertySubType(
-                  e.target.value
-                )
-              }
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Sub Type
-              </option>
-
-              <option>
-                Factory
-              </option>
-
-              <option>
-                Industrial Land
-              </option>
-
-              <option>
-                Warehouse
-              </option>
-
-              <option>
-                Cluster factory
-              </option>
-
-              <option>
-                Semi-D factory
-              </option>
-
-              <option>
-                Detached factory
-              </option>
-
-              <option>
-                Terrace factory
-              </option>
-            </select>
-
             <select
               value={
                 industrialZoning
@@ -1901,76 +1434,6 @@ export default function ListingForm({
               </option>
             </select>
 
-            <select
-              value={
-                unitType
-              }
-              onChange={(e) =>
-                setUnitType(
-                  e.target.value
-                )
-              }
-              className={
-                inputClass
-              }
-            >
-              <option value="">
-                Property Unit Type
-              </option>
-
-              <option>
-                Intermediate
-              </option>
-
-              <option>
-                Corner Lot
-              </option>
-
-              <option>
-                End Lot
-              </option>
-
-              <option>
-                Duplex
-              </option>
-
-              <option>
-                Triplex
-              </option>
-
-              <option>
-                Penthouse
-              </option>
-
-              <option>
-                Studio
-              </option>
-
-              <option>
-                Soho
-              </option>
-
-              <option>
-                Loft
-              </option>
-
-              <option>
-                Dual Key
-              </option>
-
-              <option>
-                Ground Floor Unit
-              </option>
-
-              <option>
-                Garden Unit
-              </option>
-
-              <option>
-                Prefer not to say
-              </option>
-            </select>
-
             <input
               type="text"
               placeholder="Ceiling Height (ft)"
@@ -2002,7 +1465,6 @@ export default function ListingForm({
                 inputClass
               }
             />
-
           </>
         )}
 
@@ -2010,78 +1472,17 @@ export default function ListingForm({
         {/* LAND CLASSIFICATION */}
         {/* ================================================================ */}
 
-        {category ===
-          "Industrial" &&
-          propertySubType ===
-            "Industrial Land" && (
-          <select
-            value={
-              landTitleType
-            }
-            onChange={(e) =>
-              setLandTitleType(
-                e.target.value
-              )
-            }
-            className={
-              inputClass
-            }
-          >
-            <option>
-              Residential
-            </option>
-
-            <option>
-              Commercial
-            </option>
-
-            <option>
-              Industrial
-            </option>
-
-            <option>
-              Agricultural
-            </option>
-          </select>
+        {withLandTitle && (
+          <ChoiceSelect
+            label="Land Title Type"
+            value={shownType.landTitle}
+            options={LAND_TITLE_TYPES}
+            onChange={setLandTitleType}
+          />
         )}
 
-        {category ===
-          "Land" && (
-
-          <select
-            value={
-              landType
-            }
-            onChange={(e) =>
-              setLandType(
-                e.target.value
-              )
-            }
-            className={
-              inputClass
-            }
-          >
-            <option value="">
-              Land Type
-            </option>
-
-            <option>
-              Residential Land
-            </option>
-
-            <option>
-              Commercial Land
-            </option>
-
-            <option>
-              Industrial Land
-            </option>
-
-            <option>
-              Agriculture Land
-            </option>
-          </select>
-
+        {category === "Land" && (
+          <ChoiceSelect label="Land Type" value={landType} options={LAND_TYPES} onChange={setLandType} />
         )}
 
         {/* ================================================================ */}
@@ -2187,6 +1588,15 @@ export default function ListingForm({
         {category ===
           "Commercial" && (
           <>
+            {withLandTitle && (
+              <input
+                type="text"
+                placeholder="Land Size (e.g. 2 acres or 8,000 sqft)"
+                value={landSize}
+                onChange={(e) => setLandSize(e.target.value)}
+                className={inputClass}
+              />
+            )}
 
             <input
               type="text"
@@ -2507,65 +1917,25 @@ export default function ListingForm({
         {/* TENURE */}
         {/* ================================================================ */}
 
-        <select
-          value={
-            tenure
-          }
-          onChange={(e) =>
-            setTenure(
-              e.target.value
-            )
-          }
-          className={
-            inputClass
-          }
-        >
-          <option value="">
-            Tenure
-          </option>
-
-          <option>
-            Freehold
-          </option>
-
-          <option>
-            Leasehold
-          </option>
-        </select>
+        <ChoiceSelect label="Tenure" value={tenure} options={TENURES} onChange={setTenure} />
 
         {/* ================================================================ */}
         {/* TITLE TYPE */}
         {/* ================================================================ */}
 
-        <select
-          value={
-            titleType
-          }
-          onChange={(e) =>
-            setTitleType(
-              e.target.value
-            )
-          }
-          className={
-            inputClass
-          }
-        >
-          <option value="">
-            Title Type
-          </option>
+        <ChoiceSelect label="Title Type" value={titleType} options={TITLE_TYPES} onChange={setTitleType} />
 
-          <option>
-            Individual
-          </option>
+        {(category === "Land" || withLandTitle) && landArea(landSize)?.problem && (
+          <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            {landArea(landSize)?.problem}
+          </p>
+        )}
 
-          <option>
-            Strata
-          </option>
-
-          <option>
-            Master Title
-          </option>
-        </select>
+        {typeProblems.length > 0 && (
+          <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            {typeProblems.join(" ")} Pick one of iProperty&apos;s choices.
+          </p>
+        )}
 
         {/* ================================================================ */}
         {/* DESCRIPTION */}
