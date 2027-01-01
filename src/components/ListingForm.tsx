@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import HeadlineIdeas from "@/components/ai/HeadlineIdeas";
 import {
   LAND_TITLE_TYPES,
   LAND_TYPES,
@@ -952,6 +953,35 @@ export default function ListingForm({
             className={`mt-1 font-normal ${inputClass}`}
           />
         </label>
+
+        <HeadlineIdeas
+          value={headline}
+          onPick={setHeadline}
+          listing={{
+            title,
+            category,
+            purpose,
+            property_type: propertyType,
+            property_sub_type: propertySubType,
+            unit_type: unitType,
+            land_type: category === "Land" ? landType : "",
+            area,
+            city,
+            state,
+            tenure,
+            title_type: titleType,
+            land_size: landSize,
+            built_up: builtUp,
+            bedrooms: category === "Residential" ? bedrooms : "",
+            bathrooms,
+            furnishing: category === "Residential" ? furnishing : "",
+            parking_spaces: parkingSpaces,
+            facing,
+            condition: category === "Commercial" || category === "Industrial" ? condition : "",
+            highlights,
+            description,
+          }}
+        />
 
         {headline.trim() && headline.trim() === title.trim() ? (
           <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">

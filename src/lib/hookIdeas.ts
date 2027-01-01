@@ -51,7 +51,7 @@ RULES
 }
 
 /** Every number in a text, without thousands commas. */
-const numbersIn = (text: string): string[] => text.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?/g) ?? [];
+export const numbersIn = (text: string): string[] => text.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?/g) ?? [];
 
 /** Reads the AI's answer. Drops hooks that are too long, repeated, already shown, or that carry a number the listing does not have. */
 export function readHooks(text: string, lang: VideoLang, listing: Record<string, unknown>, showPrice: boolean, seen: string[] = []): string[] {
