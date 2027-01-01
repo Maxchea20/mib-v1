@@ -71,7 +71,6 @@ export default function ListingForm({
   const [headline, setHeadline] =
     useState(
       listing?.headline ??
-      listing?.title ??
       ""
     );
 
@@ -426,7 +425,7 @@ export default function ListingForm({
 
     if (!title.trim()) {
       alert(
-        "Please enter listing title."
+        "Please enter listing name."
       );
       return;
     }
@@ -929,34 +928,36 @@ export default function ListingForm({
           Basic information
         </h3>
 
-        <input
-          type="text"
-          placeholder="Listing Title"
-          value={title}
-          onChange={(e) =>
-            setTitle(
-              e.target.value
-            )
-          }
-          className={
-            inputClass
-          }
-        />
+        <label className="block text-sm font-medium text-black">
+          Listing Name
+          <span className="font-normal text-gray-600"> (goes to Property name on iProperty)</span>
+          <input
+            type="text"
+            placeholder="Listing Name"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            className={`mt-1 font-normal ${inputClass}`}
+          />
+        </label>
 
-        <input
-          type="text"
-          placeholder="iProperty Headline (maximum 70 characters)"
-          maxLength={70}
-          value={headline}
-          onChange={(e) =>
-            setHeadline(
-              e.target.value
-            )
-          }
-          className={
-            inputClass
-          }
-        />
+        <label className="block text-sm font-medium text-black">
+          iProperty Headline
+          <span className="font-normal text-gray-600"> (goes to Headline on iProperty, maximum 70 characters)</span>
+          <input
+            type="text"
+            placeholder="A short sentence about the best points"
+            maxLength={70}
+            value={headline}
+            onChange={(e) => setHeadline(e.target.value)}
+            className={`mt-1 font-normal ${inputClass}`}
+          />
+        </label>
+
+        {headline.trim() && headline.trim() === title.trim() ? (
+          <p role="status" className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            The headline is the same as the listing name, so iProperty will show the same words twice. Write a different headline.
+          </p>
+        ) : null}
 
         {/* ================================================================ */}
         {/* CATEGORY */}
