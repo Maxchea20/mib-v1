@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { buildTimeline, cleanHook, cleanLabel, defaultLabel, factsCopy, hasFacts, hookCopy, MAX_HOOK, MAX_LABEL, MAX_PHOTOS, totalSeconds, type HookStyle, type Length, type VideoLang } from "@/lib/quickVideo/plan";
+import type { TextAnimId, TextStyleId } from "@/lib/quickVideo/textStyles";
+import TextStylePicker from "./TextStylePicker";
 import type { ShareListing } from "@/lib/shareKit";
 import { loanEstimate } from "@/site/loanEstimate";
 
@@ -44,6 +46,8 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
   const [showInfo, setShowInfo] = useState(true);
   const [hook, setHook] = useState<HookStyle>("question");
   const [hookEdit, setHookEdit] = useState<string | null>(null);
+  const [textStyle, setTextStyle] = useState<TextStyleId>("classic");
+  const [textAnim, setTextAnim] = useState<TextAnimId>("none");
   const [ideas, setIdeas] = useState<string[]>([]);
   const [seenIdeas, setSeenIdeas] = useState<string[]>([]);
   const [ideasBusy, setIdeasBusy] = useState(false);
@@ -65,10 +69,12 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
 
   // The length is worked out from the number of photos, using the same plan as the server.
   const loanOk = loanEstimate(listing) !== null;
-  const factsOk = hasFacts(factsCopy(listing, lang, showPrice));
+  const facts = factsCopy(listing, lang, showPrice);
+  const factsOk = hasFacts(facts);
+  const priceLine = facts.rows.find((r) => r.big)?.value ?? "";
   const autoHook = hookCopy(listing, lang, hook, showPrice);
   const hookLine = hook === "off" ? "" : cleanHook(hookEdit ?? autoHook, lang) || autoHook;
-  const estimate = chosen.length > 0 ? totalSeconds(buildTimeline(chosen.length, [], { length, facts: showFacts && factsOk, loan: loanOk && showLoan, hook: hookLine !== "" })) : 0;
+  const estimate = chosen.length > 0 ? totalSeconds(buildTimeline(chosen.length, [], { length, facts: showFacts && factsOk, loan: loanOk && showLoan, hook: hookLine !== "", anim: hookLine ? textAnim : "none" })) : 0;
 
   const byId = useMemo(() => new Map(photos.map((p) => [p.id, p])), [photos]);
   const labelOf = (p: Photo) => labels[p.id] ?? defaultLabel(p.photo_type, lang);
@@ -224,6 +230,8 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
           showInfo,
           hook,
           hookText: hook === "off" ? "" : hookLine,
+          textStyle,
+          textAnim,
           vertical: useVertical,
         }),
       });
@@ -374,6 +382,17 @@ export default function QuickVideoTab({ listing }: { listing: Listing }) {
             )}
           </>
         )}
+        <p className={`${cap} mt-4`}>Text style (the hook and the price)</p>
+        <TextStylePicker
+          text={hookLine || priceLine || "Max Property"}
+          lang={lang}
+          photo={chosen.length > 0 ? byId.get(chosen[0])?.image_url ?? null : null}
+          style={textStyle}
+          anim={textAnim}
+          moving={hookLine !== ""}
+          onStyle={setTextStyle}
+          onAnim={setTextAnim}
+        />
         <p className={`${cap} mt-4`}>Vertical photos</p>
         <p className="text-xs text-stone-500">
           Wide photos are cropped to fit the tall screen. AI can instead change the photo to 9:16 and enhance its quality. The AI redraws the whole picture, so small details may differ from the real property. Check each one before you post. Each photo costs a little OpenAI credit.</p>

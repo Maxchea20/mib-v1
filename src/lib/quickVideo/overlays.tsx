@@ -1,6 +1,7 @@
 import { ImageResponse } from "next/og";
 import { FONT_JAKARTA600, FONT_JAKARTA800, FONT_PLAYFAIR700, LOGO_PNG } from "./assets.generated";
 import type { LoanCopy } from "../../site/loanEstimate";
+import { fitHook, styleOf, type TextStyle, type TextStyleId } from "./textStyles";
 import { WIDTH, type EndCopy, type PhotoInfo, type FactsCopy, type OpeningCopy, type VideoLang } from "./plan";
 
 /*
@@ -23,6 +24,8 @@ const MUTED = "#A7A092";
 export const HEADER_H = 100;
 export const OPENING_H = 330;
 export const HOOK_H = 420;
+/** A styled hook needs room around the letters for its edge and glow. */
+export const STYLED_HOOK_H = 480;
 export const LABEL_H = 260;
 export const FACTS_H = 1200;
 export const LOAN_H = 1200;
@@ -34,6 +37,10 @@ export type SheetSpec = {
   opening: OpeningCopy;
   /** The big stop-the-scroll line, or null for the normal title card. */
   hook: string | null;
+  /** The look of the hook and of the price on the facts card. */
+  textStyle?: TextStyleId;
+  /** Also draw the hook's words alone, without their box (for the typewriter). */
+  hookWords?: boolean;
   /** One entry per label band: the room name (may be empty) and one real fact about the property (may be null). */
   labels: { text: string; info: PhotoInfo | null }[];
   facts: FactsCopy | null;
@@ -41,7 +48,7 @@ export type SheetSpec = {
   loan: { copy: LoanCopy; down: string; amount: string; monthly: string } | null;
   end: EndCopy;
 };
-export type SheetLayout = { header: Slice; opening: Slice; hook: Slice | null; labels: Slice[]; facts: Slice | null; loan: Slice | null; end: Slice };
+export type SheetLayout = { header: Slice; opening: Slice; hook: Slice | null; hookBox: Slice | null; hookWords: Slice | null; labels: Slice[]; facts: Slice | null; loan: Slice | null; end: Slice };
 
 type Font = { name: string; data: ArrayBuffer; weight: 400 | 600 | 700 | 800; style: "normal" };
 
@@ -71,6 +78,29 @@ async function fontsFor(lang: VideoLang): Promise<Font[]> {
   return [...baseFonts, ...zhFonts];
 }
 
+/**
+ * Words in one of the styles. The edge is a second copy of the words behind the first, so it never
+ * eats into the letters. "box" draws only the box and "words" only the letters, in the same place.
+ * Glows and shadows are added afterwards (textFrames.ts): drawing them here is far slower.
+ */
+function StyledWords({ lines, style, size, font, weight, part }: { lines: string[]; style: TextStyle; size: number; font: string; weight: 700 | 800; part: "all" | "box" | "words" }) {
+  const base = { display: "flex", whiteSpace: "nowrap", fontFamily: font, fontWeight: weight, fontSize: size, lineHeight: 1.2 } as const;
+  const edgeW = style.edge ? Math.round(style.edge.em * size * 2) : 0;
+  const pad = style.box ? `${Math.round(size * 0.16)}px ${Math.round(size * 0.34)}px` : "0px";
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", position: "relative", padding: pad, borderRadius: Math.round(size * 0.22), backgroundColor: style.box && part !== "words" ? style.box : "transparent" }}>
+      {style.edge && part !== "box" ? (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", position: "absolute", top: 0, left: 0, right: 0 }}>
+          {lines.map((line, i) => <div key={i} style={{ ...base, color: style.edge!.color, WebkitTextStroke: `${edgeW}px ${style.edge!.color}` }}>{line}</div>)}
+        </div>
+      ) : null}
+      {lines.map((line, i) => (
+        <div key={i} style={{ ...base, color: part === "box" ? "transparent" : style.fill, ...(style.gradient && part !== "box" ? { backgroundImage: style.gradient, backgroundClip: "text", color: "transparent" } : {}) }}>{line}</div>
+      ))}
+    </div>
+  );
+}
+
 export async function renderSheet(spec: SheetSpec): Promise<{ png: Buffer; layout: SheetLayout }> {
   const zh = spec.lang === "zh";
   // Heading and body fonts: Playfair + Jakarta for English / Malay, Noto Sans SC for Chinese.
@@ -81,11 +111,18 @@ export async function renderSheet(spec: SheetSpec): Promise<{ png: Buffer; layou
   const w800 = zh ? 700 : (800 as const);
   const caps = zh ? "none" : ("uppercase" as const);
 
-  const layout: SheetLayout = { header: { top: 0, height: HEADER_H }, opening: { top: 0, height: OPENING_H }, hook: null, labels: [], facts: null, loan: null, end: { top: 0, height: END_H } };
+  const layout: SheetLayout = { header: { top: 0, height: HEADER_H }, opening: { top: 0, height: OPENING_H }, hook: null, hookBox: null, hookWords: null, labels: [], facts: null, loan: null, end: { top: 0, height: END_H } };
   let y = 0;
   layout.header.top = y; y += HEADER_H;
   layout.opening.top = y; y += OPENING_H;
-  if (spec.hook) { layout.hook = { top: y, height: HOOK_H }; y += HOOK_H; }
+  const style = styleOf(spec.textStyle);
+  const classic = style.id === "classic";
+  const hookH = classic ? HOOK_H : STYLED_HOOK_H;
+  if (spec.hook) { layout.hook = { top: y, height: hookH }; y += hookH; }
+  if (spec.hook && spec.hookWords) {
+    layout.hookBox = { top: y, height: hookH }; y += hookH;
+    layout.hookWords = { top: y, height: hookH }; y += hookH;
+  }
   spec.labels.forEach(() => { layout.labels.push({ top: y, height: LABEL_H }); y += LABEL_H; });
   if (spec.facts) { layout.facts = { top: y, height: FACTS_H }; y += FACTS_H; }
   if (spec.loan) { layout.loan = { top: y, height: LOAN_H }; y += LOAN_H; }
@@ -95,6 +132,8 @@ export async function renderSheet(spec: SheetSpec): Promise<{ png: Buffer; layou
   const o = spec.opening;
   const hookLen = Array.from(spec.hook ?? "").length;
   const hookSize = zh ? (hookLen <= 10 ? 112 : hookLen <= 18 ? 92 : 78) : hookLen <= 22 ? 104 : hookLen <= 38 ? 90 : 78;
+  const styledFont = zh ? "ZH" : "PJ";
+  const fitted = fitHook(spec.hook ?? "");
   const titleSize = Array.from(o.title).length > 24 ? 60 : 72;
 
   const element = (
@@ -116,14 +155,23 @@ export async function renderSheet(spec: SheetSpec): Promise<{ png: Buffer; layou
       </div>
 
       {/* hook */}
-      {spec.hook ? (
-        <div style={{ width: WIDTH, height: HOOK_H, display: "flex", flexDirection: "column", alignItems: "flex-start", paddingLeft: 60, paddingRight: 60 }}>
-          <div style={{ display: "flex", flexDirection: "column", width: 960, padding: "34px 44px 38px", borderRadius: 32, backgroundColor: "rgba(10,10,11,0.72)", border: "2px solid rgba(212,175,55,0.7)" }}>
-            <div style={{ display: "flex", width: 84, height: 6, backgroundColor: GOLD, borderRadius: 3, marginBottom: 20 }} />
-            <div style={{ display: "flex", fontFamily: head, fontWeight: w700, fontSize: hookSize, lineHeight: 1.14, color: CREAM }}>{spec.hook}</div>
-          </div>
-        </div>
-      ) : null}
+      {spec.hook
+        ? (spec.hookWords ? (["all", "box", "words"] as const) : (["all"] as const)).map((part) =>
+            classic ? (
+              <div key={part} style={{ width: WIDTH, height: hookH, display: "flex", flexDirection: "column", alignItems: "flex-start", paddingLeft: 60, paddingRight: 60 }}>
+                <div style={{ display: "flex", flexDirection: "column", width: 960, padding: "34px 44px 38px", borderRadius: 32, ...(part === "words" ? { border: "2px solid transparent" } : { backgroundColor: "rgba(10,10,11,0.72)", border: "2px solid rgba(212,175,55,0.7)" }) }}>
+                  <div style={{ display: "flex", width: 84, height: 6, backgroundColor: part === "words" ? "transparent" : GOLD, borderRadius: 3, marginBottom: 20 }} />
+                  <div style={{ display: "flex", fontFamily: head, fontWeight: w700, fontSize: hookSize, lineHeight: 1.14, color: part === "box" ? "transparent" : CREAM }}>{spec.hook}</div>
+                </div>
+              </div>
+            ) : (
+              // kept clear of the app buttons on the right
+              <div key={part} style={{ width: WIDTH, height: hookH, display: "flex", alignItems: "center", justifyContent: "center", paddingLeft: 40, paddingRight: 100 }}>
+                <StyledWords lines={fitted.lines} style={style} size={fitted.size} font={styledFont} weight={w800} part={part} />
+              </div>
+            )
+          )
+        : null}
 
       {/* room labels: room name, then one real fact */}
       {spec.labels.map((label, i) => (
@@ -148,7 +196,13 @@ export async function renderSheet(spec: SheetSpec): Promise<{ png: Buffer; layou
             {spec.facts.rows.map((r, i) => (
               <div key={i} style={{ display: "flex", flexDirection: "column", paddingTop: 24, paddingBottom: 22, borderTop: i === 0 ? "0px solid transparent" : "1px solid rgba(244,239,228,0.18)" }}>
                 <div style={{ display: "flex", fontFamily: body, fontWeight: w600, fontSize: 28, letterSpacing: zh ? 3 : 4, textTransform: caps, color: MUTED }}>{r.label}</div>
+                {r.big && !classic ? (
+                  <div style={{ display: "flex", marginTop: 14, marginBottom: 6 }}>
+                    <StyledWords lines={[r.value]} style={style} size={84} font={styledFont} weight={w800} part="all" />
+                  </div>
+                ) : (
                 <div style={{ display: "flex", marginTop: 6, fontFamily: r.big ? head : body, fontWeight: r.big ? w700 : w600, fontSize: r.big ? 84 : Array.from(r.value).length > 22 ? 42 : 54, lineHeight: 1.12, color: r.big ? GOLD : CREAM }}>{r.value}</div>
+                )}
               </div>
             ))}
           </div>

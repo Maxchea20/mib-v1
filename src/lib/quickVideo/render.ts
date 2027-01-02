@@ -6,10 +6,12 @@ import ffmpegPath from "ffmpeg-static";
 import sharp, { type Sharp } from "sharp";
 import { renderSheet, type Slice } from "./overlays";
 import {
-  ENCODER_ARGS, HEIGHT, LAYOUT, WIDTH,
+  ENCODER_ARGS, FPS, HEIGHT, LAYOUT, WIDTH,
   buildFilterGraph, buildTimeline, cleanHook, endCopy, hookCopy, factsCopy, hasFacts, openingCopy, photoInfos, totalSeconds,
-  type HookStyle, type Length, type SceneInput, type VideoLang,
+  type HookStyle, type Length, type SceneInput, type TextLayer, type VideoLang,
 } from "./plan";
+import { fitHook, styleOf, typeFrames, type TextAnimId, type TextStyleId } from "./textStyles";
+import { addHalo, glowBehind, typewriterFrames } from "./textFrames";
 import type { ShareListing } from "../shareKit";
 import { loanCopy, loanEstimate, rm as ringgit } from "../../site/loanEstimate";
 
@@ -40,6 +42,9 @@ export type RenderInput = {
   hook?: HookStyle;
   /** Hook words as edited by the user; empty means the automatic line. */
   hookText?: string;
+  /** The look of the hook and the price, and how the hook comes in. */
+  textStyle?: TextStyleId;
+  textAnim?: TextAnimId;
   /** Give up (and say so) when FFmpeg runs past this many milliseconds. */
   ffmpegBudgetMs?: number;
 };
@@ -142,8 +147,10 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
   const estimate = input.showLoan ? loanEstimate(input.listing) : null;
   const hookStyle: HookStyle = input.hook ?? "off";
   const hookLine = hookStyle === "off" ? "" : cleanHook(input.hookText, input.lang) || hookCopy(input.listing, input.lang, hookStyle, input.showPrice);
+  const textStyle = styleOf(input.textStyle).id;
+  const anim: TextAnimId = hookLine ? (input.textAnim ?? "none") : "none";
   const infos = input.showInfo === false ? [] : photoInfos(input.listing, input.lang, input.showPrice, input.photos.length);
-  const scenes = buildTimeline(input.photos.length, input.labels, { length: input.length, facts: useFacts, loan: estimate !== null, hook: hookLine !== "", infos });
+  const scenes = buildTimeline(input.photos.length, input.labels, { length: input.length, facts: useFacts, loan: estimate !== null, hook: hookLine !== "", anim, infos });
 
   // words: one drawing pass for the whole video
   const labelScenes = scenes.filter((s) => s.kind === "photo" && (s.label !== "" || s.info !== null));
@@ -151,6 +158,8 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
     lang: input.lang,
     opening: openingCopy(input.listing, input.lang, input.showPrice),
     hook: hookLine || null,
+    textStyle,
+    hookWords: anim === "type",
     labels: labelScenes.map((s) => ({ text: s.label, info: s.info })),
     facts: useFacts ? facts : null,
     loan: estimate ? { copy: loanCopy(estimate, input.lang), down: ringgit(estimate.downPayment), amount: ringgit(estimate.loanAmount), monthly: ringgit(estimate.monthly) } : null,
@@ -160,7 +169,11 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
   const loanCard = sheet.layout.loan ? await cut(sheet.layout.loan) : null;
   const header = await cut(sheet.layout.header);
   const openingText = await cut(sheet.layout.opening);
-  const hookText = sheet.layout.hook ? await cut(sheet.layout.hook) : null;
+  const look = styleOf(textStyle);
+  const withHalo = (png: Buffer) => (look.halo ? addHalo(png, look.halo, fitHook(hookLine).size) : Promise.resolve(png));
+  const hookText = sheet.layout.hook ? await withHalo(await cut(sheet.layout.hook)) : null;
+  // a styled hook is drawn in the middle of a taller band, so it starts a little higher
+  const hookTop = textStyle === "classic" ? LAYOUT.textTop - 90 : LAYOUT.bandTop;
   const labelText = new Map<number, Buffer>();
   for (let i = 0; i < labelScenes.length; i++) labelText.set(labelScenes[i].index, await cut(sheet.layout.labels[i]));
   lap("words");
@@ -187,6 +200,25 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
       fgInfo.set(i, { file, baseW: 2 * Math.round(info.width / LAYOUT.headroom / 2) });
     });
 
+    let textLayer: TextLayer | null = null;
+    if (hookText && anim !== "none") {
+      const size = { top: hookTop, w: WIDTH, h: sheet.layout.hook!.height };
+      if (anim === "type") {
+        const words = await withHalo(await cut(sheet.layout.hookWords!));
+        const count = await typewriterFrames(words, typeFrames(hookLine), path.join(dir, "type"));
+        textLayer = { anim, input: files.push(path.join(dir, "type%03d.png")) - 1, count, ...size };
+      } else {
+        const file = path.join(dir, "hook.png");
+        await sharp(hookText).png({ compressionLevel: 1 }).toFile(file);
+        textLayer = { anim, input: files.push(file) - 1, ...size };
+        if (anim === "glow") {
+          const halo = path.join(dir, "halo.png");
+          await glowBehind(hookText, look.light, halo);
+          textLayer.halo = files.push(halo) - 1;
+        }
+      }
+    }
+
     const bgFile = (n: number) => path.join(dir, `bg${n}.jpg`);
     await pool(scenes, 3, async (s) => {
       let img: Sharp;
@@ -206,9 +238,11 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
         // photo scene: the picture is full-screen and moves; the bands are laid over it afterwards
         img = sharp({ create: { width: WIDTH, height: HEIGHT, channels: 3, background: "#000" } });
         const text = s.kind === "hook" ? hookText : s.kind === "opening" ? openingText : labelText.get(s.index);
-        const textTop = s.kind === "hook" ? LAYOUT.textTop - 90 : s.kind === "opening" ? LAYOUT.textTop - 5 : LAYOUT.textTop + 15;
+        const textTop = s.kind === "hook" ? hookTop : s.kind === "opening" ? LAYOUT.textTop - 5 : LAYOUT.textTop + 15;
+        const own = s.kind === "hook" && anim !== "none"; // the words move on their own layer
+        const baked = own ? (sheet.layout.hookBox ? await cut(sheet.layout.hookBox) : null) : text;
         const bottomParts: Part[] = [{ input: BOTTOM_SHADE, left: 0, top: 0 }];
-        if (text) bottomParts.push({ input: text, left: 0, top: textTop - LAYOUT.bandTop });
+        if (baked) bottomParts.push({ input: baked, left: 0, top: textTop - LAYOUT.bandTop });
         await sharp({ create: { width: WIDTH, height: BOTTOM_H, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
           .composite(bottomParts)
           .png()
@@ -235,6 +269,7 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
         fg: fg ? files.push(fg.file) - 1 : null,
         baseW: fg?.baseW ?? 0,
         top: moving ? files.push(topFile) - 1 : null,
+        text: s.kind === "hook" ? textLayer : null,
         bottom: moving ? files.push(path.join(dir, `bottom${s.index}.png`)) - 1 : null,
       });
     }
@@ -244,7 +279,7 @@ export async function renderQuickVideo(input: RenderInput): Promise<RenderResult
     const graph = buildFilterGraph(scenes, inputs);
     const budget = input.ffmpegBudgetMs ?? 40_000;
     await runFfmpeg(
-      [...files.flatMap((f) => ["-i", f]), "-filter_complex", graph, "-map", "[v]", ...ENCODER_ARGS, out],
+      [...files.flatMap((f) => (f.includes("%03d") ? ["-framerate", String(FPS), "-i", f] : ["-i", f])), "-filter_complex", graph, "-map", "[v]", ...ENCODER_ARGS, out],
       budget - (Date.now() - t0)
     );
     lap("encode");

@@ -1,5 +1,6 @@
 import { placeOf, priceText, sizeWithUnit, typeLabel, zhPlace, type ShareListing } from "../shareKit";
 import { BRAND } from "../../site/brand";
+import { extraSeconds, type TextAnimId } from "./textStyles";
 
 /*
 |--------------------------------------------------------------------------
@@ -136,7 +137,7 @@ export function secondsPerPhoto(photoCount: number, length: Length): number {
 
 const frames = (seconds: number) => Math.round(seconds * FPS);
 
-export type TimelineOptions = { length: Length; /** One fact per photo (index = photo number), from photoInfos(). */ infos?: (PhotoInfo | null)[]; facts: boolean; /** Add the financing card after the facts card (shown slowly, it has more to read). */ loan?: boolean; /** Open with a short, big "hook" line instead of the title card. */ hook?: boolean };
+export type TimelineOptions = { length: Length; /** One fact per photo (index = photo number), from photoInfos(). */ infos?: (PhotoInfo | null)[]; facts: boolean; /** Add the financing card after the facts card (shown slowly, it has more to read). */ loan?: boolean; /** Open with a short, big "hook" line instead of the title card. */ hook?: boolean; /** How the hook's words come in: some need a little longer. */ anim?: TextAnimId };
 
 export function buildTimeline(photoCount: number, labels: string[], o: TimelineOptions): Scene[] {
   const n = Math.max(1, Math.min(MAX_PHOTOS, Math.floor(photoCount)));
@@ -145,7 +146,7 @@ export function buildTimeline(photoCount: number, labels: string[], o: TimelineO
   const infos = o.infos ?? [];
   const scenes: Omit<Scene, "index">[] = [];
 
-  if (o.hook) scenes.push({ kind: "hook", photo: 0, frames: frames(short ? 2.0 : 2.6), seconds: 0, label: "", info: null, motion: motionFor(0) });
+  if (o.hook) scenes.push({ kind: "hook", photo: 0, frames: frames((short ? 2.0 : 2.6) + extraSeconds(o.anim ?? "none")), seconds: 0, label: "", info: null, motion: motionFor(0) });
   else scenes.push({ kind: "opening", photo: 0, frames: frames(per + 0.4), seconds: 0, label: "", info: null, motion: motionFor(0) });
   for (let i = 1; i < n; i++) {
     scenes.push({ kind: "photo", photo: i, frames: frames(per), seconds: 0, label: cleanLabel(labels[i]), info: infos[i] ?? null, motion: motionFor(i) });
@@ -180,7 +181,22 @@ export function fadeOffsets(scenes: Scene[]): number[] {
 
 /* ------------------------------------------------------------ ffmpeg graph */
 
+/** The hook's words as their own moving layer (see textStyles.ts). Without one they are part of the word band. */
+export type TextLayer = {
+  anim: Exclude<TextAnimId, "none">;
+  /** FFmpeg input: one picture, or for the typewriter a run of pictures. */
+  input: number;
+  /** The typewriter's number of pictures. */
+  count?: number;
+  /** The light behind the words (glow only). */
+  halo?: number;
+  top: number;
+  w: number;
+  h: number;
+};
+
 export type SceneInput = {
+  text?: TextLayer | null;
   /** Inputs holding the see-through brand band and word band laid over a moving photo. */
   top?: number | null;
   bottom?: number | null;
@@ -193,6 +209,38 @@ export type SceneInput = {
 };
 
 const num = (n: number) => String(Math.round(n * 1000) / 1000);
+
+/** How big the words are at time t: a quick overshoot for "pop", a slow breath for "pulse". */
+const POP = "if(lt(t,0.25),0.4+2.88*t,if(lt(t,0.42),1.12-0.12*(t-0.25)/0.17,1))";
+const PULSE = "1+0.05*sin(2*PI*t/1.2)";
+
+function textFilters(x: TextLayer, frames: number, from: string, to: string, rep: (frames: number) => string): string[] {
+  const at = (y: string | number) => `overlay=x='(W-w)/2':y='${y}':eval=frame:format=yuv420${to}`;
+  if (x.anim === "type") {
+    const hold = Math.max(0, frames - (x.count ?? 1));
+    return [`[${x.input}:v]format=yuva420p,tpad=stop_mode=clone:stop=${hold},setpts=N/(${FPS}*TB),settb=1/${FPS}[k]`, `${from}[k]${at(x.top)}`];
+  }
+  const still = `[${x.input}:v]format=yuva420p,${rep(frames)}`;
+  if (x.anim === "slide") {
+    return [`${still},fade=t=in:st=0:d=0.3:alpha=1[k]`, `${from}[k]${at(`${x.top}+180*pow(1-min(t/0.5,1),3)`)}`];
+  }
+  if (x.anim === "glow") {
+    // one slow breath of light (1.5 s), repeated
+    const beat = Math.round(1.5 * FPS);
+    const half = num(beat / FPS / 2);
+    return [
+      `[${x.halo}:v]format=yuva420p,${rep(beat)},fade=t=in:st=0:d=${half}:alpha=1,fade=t=out:st=${half}:d=${half}:alpha=1,loop=loop=-1:size=${beat},trim=end_frame=${frames},setpts=N/(${FPS}*TB),settb=1/${FPS}[h]`,
+      `${from}[h]overlay=0:${x.top}:format=yuv420[hk]`,
+      `${still}[k]`,
+      `[hk][k]${at(x.top)}`,
+    ];
+  }
+  const size = x.anim === "pop" ? POP : PULSE;
+  return [
+    `${still},scale=w='2*trunc(${x.w}*(${size})/2)':h='2*trunc(${x.h}*(${size})/2)':eval=frame:flags=bilinear[k]`,
+    `${from}[k]${at(`${x.top + x.h / 2}-h/2`)}`,
+  ];
+}
 
 /**
  * One FFmpeg graph for the whole video. Each picture is decoded and converted ONCE, then
@@ -236,6 +284,10 @@ export function buildFilterGraph(scenes: Scene[], inputs: SceneInput[]): string 
         f.push(`[${inp.bottom}:v]format=yuva420p,${rep(s.frames)}[u${i}]`);
         f.push(`${last}[u${i}]overlay=0:${LAYOUT.bandTop}:format=yuv420[o${i}]`);
         last = `[o${i}]`;
+      }
+      if (inp.text) {
+        f.push(...textFilters(inp.text, s.frames, last, `[w${i}]`, rep));
+        last = `[w${i}]`;
       }
       f.push(`${last}fps=${FPS},${tb}[s${i}]`);
     } else {
