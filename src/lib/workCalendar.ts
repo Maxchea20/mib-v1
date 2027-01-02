@@ -126,6 +126,8 @@ export function amountText(b: Pick<WorkBatch, "jobType" | "total">): string {
   if (GROUP_POSTS.has(b.jobType)) return many("group");
   if (b.jobType === "listing_intake") return many("link");
   if (b.jobType === "facebook_delete_post" || b.jobType === "facebook_page_delete_post") return `Remove ${many("post")}`;
+  if (b.jobType === "facebook_profile_post") return "My profile";
+  if (b.jobType === "facebook_page_post") return "My page";
   if (b.jobType === "iproperty_create_listing") return "iProperty";
   if (b.jobType === "google_business_post") return "Google";
   if (b.jobType === "generate_property_video") return "Video";

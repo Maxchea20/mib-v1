@@ -5,8 +5,8 @@
 |
 | Each MIB Desktop worker has a name and only its own kind of jobs:
 |
-|   Woody   the posting worker: Facebook groups AS THE PROFILE, Google Business, property videos
-|   Patty   the page worker: Facebook groups AS THE PAGE, and nothing else
+|   Woody   the posting worker: Facebook groups AS THE PROFILE and the profile itself, Google Business, property videos
+|   Patty   the page worker: Facebook groups AS THE PAGE and the page itself, and nothing else
 |   Becky   the intake worker: reads Facebook links from co-broke agents into draft listings, and posts to iProperty
 |
 | A job is only ever sent to the worker that handles its type. A worker with any other name
@@ -25,7 +25,10 @@ export const BECKY_JOB_TYPES: string[] = [INTAKE_JOB_TYPE, IPROPERTY_JOB];
 export const PAGE_WORKER = "Patty";
 export const PAGE_POST_JOB = "facebook_page_group_post";
 export const PAGE_DELETE_JOB = "facebook_page_delete_post";
-export const PAGE_JOB_TYPES: string[] = [PAGE_POST_JOB, PAGE_DELETE_JOB];
+/** A post on the page's own wall (Patty) and on the profile's own wall (Woody), not in a group. */
+export const PAGE_WALL_JOB = "facebook_page_post";
+export const PROFILE_WALL_JOB = "facebook_profile_post";
+export const PAGE_JOB_TYPES: string[] = [PAGE_POST_JOB, PAGE_DELETE_JOB, PAGE_WALL_JOB];
 
 /** The names Woody's row can have in the database (an older copy registered as "MIB Desktop"). Look him up by these, never by "anyone but Becky". */
 export const POSTING_WORKER_NAMES = [POSTING_WORKER, "MIB Desktop"];

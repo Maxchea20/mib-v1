@@ -4,6 +4,7 @@ import type { PostAs } from "@/lib/workerRoles";
 import { blockedText, groupKey, isBlocked, sideOwners, type Posting } from "@/lib/languageRule";
 import { loadDayPosts, loadPostings } from "@/lib/languageRuleData";
 import { dayLimit, dayText, GAP_HOURS, LISTINGS_PER_DAY, lockedGroups, LOCK_DAYS, MAX_GROUPS, type DayPost } from "@/lib/repeatLock";
+import { loadWallJobs, wallLock, type WallJob } from "@/lib/wallPosts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CAPTION_LANGS, type CaptionLang } from "@/lib/facebookCaption";
 import { coverPhotoMap } from "@/lib/photoTemplates";
@@ -66,6 +67,10 @@ export default function MarketingListingSelector({
   // Who posts to the groups: Woody as the profile, or Patty as the page.
   const [postAs, setPostAs] = useState<PostAs>("profile");
 
+  // My own profile (Woody) or my page (Patty), not a group. Null for everything else.
+  const wall: PostAs | null = platform === "page" || platform === "profile" ? platform : null;
+  const byWorker = platform === "group" || wall !== null;
+
   // Where this listing was already posted, for the language rule (see lib/languageRule.ts). The server checks it again.
   const [postings, setPostings] = useState<{ listingId: number; rows: Posting[]; at: number } | null>(null);
   const [sentCount, setSentCount] = useState(0);
@@ -111,10 +116,28 @@ export default function MarketingListingSelector({
     };
   }, [platform, postAs, target, sentCount]);
 
-  const limitText =
-    platform === "group" && selectedId !== null && target !== null && dayPosts?.by === postAs && dayPosts.target === target
-      ? dayLimit(dayPosts.rows, postAs, selectedId, target)
+  // The same listing waits 14 days on the same wall (see lib/wallPosts.ts). The server checks it again.
+  const [wallJobs, setWallJobs] = useState<{ listingId: number; by: PostAs; rows: WallJob[]; at: number } | null>(null);
+  useEffect(() => {
+    if (!wall || selectedId === null) return;
+    let alive = true;
+    loadWallJobs(supabase, selectedId, wall).then(({ jobs: rows, error: loadError }) => {
+      if (alive && !loadError) setWallJobs({ listingId: selectedId, by: wall, rows, at: Date.now() });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [wall, selectedId, sentCount]);
+
+  const wallText =
+    wall && wallJobs && wallJobs.listingId === selectedId && wallJobs.by === wall
+      ? wallLock(wallJobs.rows, wall, Number.isFinite(planned) ? planned : wallJobs.at, wallJobs.at)
       : null;
+
+  const limitText = wallText ??
+    (platform === "group" && selectedId !== null && target !== null && dayPosts?.by === postAs && dayPosts.target === target
+      ? dayLimit(dayPosts.rows, postAs, selectedId, target)
+      : null);
 
   // Groups this poster may use for this listing now. Others are never ticked, counted, saved or sent.
   const freeGroupIds = useMemo(
@@ -672,7 +695,7 @@ export default function MarketingListingSelector({
     }
 
     if (
-      platform === "group" &&
+      byWorker &&
       postingMode === "schedule" &&
       !scheduledAt
     ) {
@@ -691,6 +714,8 @@ export default function MarketingListingSelector({
       const endpoint =
         platform === "group"
           ? "/api/marketing/facebook/group-post"
+          : wall
+          ? "/api/marketing/facebook/wall-post"
           : "/api/marketing/facebook/post";
 
       const selectedGroups =
@@ -775,6 +800,14 @@ export default function MarketingListingSelector({
                     ).toISOString()
                   : null,
             }
+          : wall
+          ? {
+              listingId: selectedListing.id,
+              message: content,
+              imageUrls: orderedSelectedPhotos,
+              postAs: wall,
+              scheduledAt: postingMode === "schedule" ? new Date(scheduledAt).toISOString() : null,
+            }
           : {
               message:
                 content,
@@ -821,6 +854,9 @@ export default function MarketingListingSelector({
             ? `✅ ${data.jobCount} Facebook Group post(s) scheduled successfully.`
             : `✅ ${data.jobCount} Facebook Group post(s) queued successfully.`
         );
+      } else if (wall) {
+        setSentCount((n) => n + 1);
+        setSuccess(`✅ Sent to ${wall === "page" ? "Patty for your page" : "Woody for your profile"}${postingMode === "schedule" ? ", scheduled" : ""}. You can follow it in Worker queue.`);
       } else {
         setSuccess(
           `✅ Posted successfully to Maxchea Property with ${
@@ -1119,11 +1155,15 @@ export default function MarketingListingSelector({
             >
 
               <option value="page">
-                Facebook Page — Maxchea Property
+                My Page (Maxchea Property) — Patty
               </option>
 
               <option value="profile">
-                Facebook Profile — Manual
+                My Profile — Woody
+              </option>
+
+              <option value="page_direct">
+                My Page — straight away, without Patty
               </option>
 
               <option value="group">
@@ -1757,15 +1797,19 @@ export default function MarketingListingSelector({
 
               {/* SCHEDULING */}
 
-              {platform === "group" && (
+              {byWorker && (
                 <div className="mt-6 border rounded-xl bg-white p-5">
 
                   <h3 className="font-semibold text-black mb-3">
-                    Facebook Group Posting
+                    {wall ? "When to post" : "Facebook Group Posting"}
                   </h3>
 
                   <p className="mb-4 text-sm text-gray-700">
-                    Posting as <b>{postAs === "page" ? "Maxchea Property page (Patty)" : "my profile (Woody)"}</b>. Change it above the group list.
+                    {wall ? (
+                      <><b>{wall === "page" ? "Patty" : "Woody"}</b> posts this on <b>{wall === "page" ? "your page, Maxchea Property" : "your own profile"}</b>, not in a group.</>
+                    ) : (
+                      <>Posting as <b>{postAs === "page" ? "Maxchea Property page (Patty)" : "my profile (Woody)"}</b>. Change it above the group list.</>
+                    )}
                   </p>
 
                   <div className="flex gap-3 mb-4">
@@ -1843,7 +1887,7 @@ export default function MarketingListingSelector({
                     </div>
                   )}
 
-                  <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-lg">
+                  {!wall && <div className="mt-4 p-3 bg-blue-50 border border-blue-100 rounded-lg">
 
                     <p className="text-sm text-blue-700">
                       {selectedGroupIds.length ===
@@ -1856,7 +1900,7 @@ export default function MarketingListingSelector({
                       MIB Desktop processes the queued groups one at a time.
                     </p>
 
-                  </div>
+                  </div>}
 
                 </div>
               )}
@@ -1932,6 +1976,8 @@ export default function MarketingListingSelector({
                       "schedule"
                       ? `📅 Schedule ${selectedGroupIds.length} Group Posts`
                       : `🚀 Queue ${selectedGroupIds.length} Group Posts`
+                    : wall
+                    ? `${postingMode === "schedule" ? "📅 Schedule" : "🚀 Post"} on my ${wall}`
                     : "🚀 Post to Facebook"}
                 </button>
 

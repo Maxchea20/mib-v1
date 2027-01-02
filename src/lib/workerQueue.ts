@@ -34,6 +34,8 @@ export const JOB_LABELS: Record<string, string> = {
   iproperty_create_listing: "iProperty post",
   facebook_group_post: "Facebook group post",
   facebook_page_group_post: "Facebook group post (page)",
+  facebook_profile_post: "Post on my profile",
+  facebook_page_post: "Post on my page",
   facebook_page_delete_post: "Facebook post removal (page)",
   google_business_post: "Google Business post",
   generate_property_video: "Property video",

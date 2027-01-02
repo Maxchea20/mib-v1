@@ -18,6 +18,9 @@ test("each worker only runs its own jobs", () => {
   assert.equal(workerCanRun("Becky", "iproperty_create_listing"), true);
   assert.equal(workerCanRun("Woody", "iproperty_create_listing"), false);
   assert.equal(workerCanRun("Becky", "facebook_group_post"), false);
+  assert.equal(workerCanRun("Woody", "facebook_profile_post"), true);
+  assert.equal(workerCanRun("Patty", "facebook_profile_post"), false);
+  assert.equal(workerCanRun("Patty", "facebook_page_post"), true);
   assert.equal(workerCanRun("Becky", "google_business_post"), false);
 });
 

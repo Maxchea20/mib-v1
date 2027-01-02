@@ -54,6 +54,8 @@ test("work sent straight away shows at the time it was sent; test jobs and broke
 test("amounts and progress in plain words", () => {
   assert.equal(amountText({ jobType: "facebook_group_post", total: 1 }), "1 group");
   assert.equal(amountText({ jobType: "listing_intake", total: 3 }), "3 links");
+  assert.equal(amountText({ jobType: "facebook_profile_post", total: 1 }), "My profile");
+  assert.equal(amountText({ jobType: "facebook_page_post", total: 1 }), "My page");
   assert.equal(amountText({ jobType: "facebook_delete_post", total: 2 }), "Remove 2 posts");
   const p = (o) => progressText({ total: 71, done: 0, failed: 0, running: 0, waiting: 0, ...o });
   assert.equal(p({ running: 1 }), "Started");
